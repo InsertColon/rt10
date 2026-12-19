@@ -1,10 +1,9 @@
 /* ==========================================================================
-   shaders.js — Relativistic 3D Black Hole & Lensed Deep-Space Starfield
-   1. Deep-Space Starfield: 4-tier blackbody pinpoint stars + dark dust lanes
-      + real-time Schwarzschild gravitational lensing (Einstein arcs)
-   2. 3D Geodesic Black Hole: 64-step Velocity Verlet null geodesics,
-      sheared Keplerian accretion disk, relativistic Doppler beaming & ACES
-   Zero dependencies · WebGL1/WebGL2 compatible · Auto-expanded anti-clip stage
+   shaders.js — Relativistic 3D Black Hole + Exact Gravitational Star Lensing
+   1. Deep-Space Starfield with Schwarzschild Einstein-ring star arcs & twin
+      inverted counter-images as stars drift behind the event horizon
+   2. Seamless 64-step 3D Geodesic Black Hole with Doppler-beamed plasma
+   3. Subtle real-time gravitational-lens shimmer & parallax on center info
    ========================================================================== */
 
 (function (global) {
@@ -18,7 +17,7 @@
   `;
 
   /* ------------------------------------------------------------------------
-     SHADER A: PHOTOREALISTIC DEEP-SPACE STARFIELD + GRAVITATIONAL LENSING
+     SHADER A: DEEP-SPACE STARFIELD WITH STRONG SCHWARZSCHILD LENSING ARCS
      ------------------------------------------------------------------------ */
   const STARFIELD_FRAGMENT_SHADER = `
     precision highp float;
@@ -73,33 +72,33 @@
       return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
     }
 
-    // Planckian stellar spectral classes (O/B blue -> A white -> G cream -> K/M amber)
     vec3 spectralColor(float seed) {
-      if (seed < 0.14) return vec3(0.64, 0.80, 1.00);
-      if (seed < 0.34) return vec3(0.84, 0.91, 1.00);
-      if (seed < 0.66) return vec3(1.00, 0.98, 0.95);
-      if (seed < 0.86) return vec3(1.00, 0.88, 0.70);
-      return vec3(1.00, 0.70, 0.44);
+      if (seed < 0.16) return vec3(0.62, 0.80, 1.00);
+      if (seed < 0.38) return vec3(0.86, 0.92, 1.00);
+      if (seed < 0.68) return vec3(1.00, 0.98, 0.95);
+      if (seed < 0.86) return vec3(1.00, 0.86, 0.66);
+      return vec3(1.00, 0.68, 0.42);
     }
 
-    // Crisp pinpoint PSF star layer (auto-stretches into smooth Einstein arcs under lensing)
+    // Star layer evaluated in true gravitationally-deflected sky coordinates:
+    // Distant stars stay pinpoint crisp, while stars near the Einstein ring
+    // physically stretch into thin curved tangential arcs!
     vec3 starLayer(
-      vec2 uv,
+      vec2 skyUV,
       float scale,
       float density,
       float brightness,
       float minRad,
       float maxRad,
       float spikeStrength,
-      float jac
+      float lensingFactor
     ) {
-      vec2 gv = fract(uv * scale) - 0.5;
-      vec2 id = floor(uv * scale);
+      vec2 gv = fract(skyUV * scale) - 0.5;
+      vec2 id = floor(skyUV * scale);
       vec3 col = vec3(0.0);
 
-      // Keep stars pixel-crisp and anti-aliased even under strong lensing compression
-      float pixelFloor = (scale / max(u_resolution.y, 320.0)) * 0.92 * min(jac, 3.2);
-      float damp = 1.0 / sqrt(max(jac, 1.0));
+      // Keep radial floor tight so Einstein arcs remain crisp ribbons instead of blobs
+      float pixelFloor = (scale / max(u_resolution.y, 480.0)) * 0.68;
 
       for (int y = -1; y <= 1; y++) {
         for (int x = -1; x <= 1; x++) {
@@ -108,31 +107,30 @@
           float rnd = hash21(cellId);
           if (rnd > density) continue;
 
-          vec2 jitter = (hash22(cellId) - 0.5) * 0.82;
+          vec2 jitter = (hash22(cellId) - 0.5) * 0.80;
           vec2 pos = offs + jitter - gv;
           float d = length(pos);
 
           float magSeed = hash21(cellId + 17.3);
-          float lumWeight = pow(magSeed, 3.2);
+          float lumWeight = pow(magSeed, 2.8);
           float radius = max(mix(minRad, maxRad, lumWeight), pixelFloor);
 
-          // Tight Airy-like pinpoint core + delicate optical bloom
           float core = exp(-d * d / (radius * radius));
-          float halo = (radius * 0.14) / (d * d + radius * radius * 2.2) * (0.18 + 0.82 * lumWeight);
+          float halo = (radius * 0.14) / (d * d + radius * radius * 2.1) * (0.20 + 0.80 * lumWeight);
 
-          // Subtle 4-point optical diffraction spikes on the brightest foreground stars
+          // Suppress cross spikes inside strong lensing zone so arcs stay pure curves
           float spikes = 0.0;
-          if (spikeStrength > 0.0 && magSeed > 0.80) {
-            float sx = exp(-abs(pos.y) / (radius * 0.75)) * exp(-abs(pos.x) * 8.5);
-            float sy = exp(-abs(pos.x) / (radius * 0.75)) * exp(-abs(pos.y) * 8.5);
-            spikes = (sx + sy) * spikeStrength * (magSeed - 0.80) * 5.0 * damp;
+          if (spikeStrength > 0.0 && magSeed > 0.80 && lensingFactor < 0.35) {
+            float sx = exp(-abs(pos.y) / (radius * 0.72)) * exp(-abs(pos.x) * 8.5);
+            float sy = exp(-abs(pos.x) / (radius * 0.72)) * exp(-abs(pos.y) * 8.5);
+            spikes = (sx + sy) * spikeStrength * (magSeed - 0.80) * 5.0 * (1.0 - lensingFactor * 2.5);
           }
 
           float twSpeed = 1.1 + hash21(cellId + 43.1) * 2.6;
           float twinkle = 0.86 + 0.14 * sin(u_time * twSpeed + rnd * 62.83);
 
           vec3 tint = spectralColor(hash21(cellId + 91.7));
-          float intensity = (core * 1.15 + halo * 0.42 + spikes) * twinkle * brightness * (0.30 + 1.15 * lumWeight);
+          float intensity = (core * 1.2 + halo * 0.45 + spikes) * twinkle * brightness * (0.32 + 1.18 * lumWeight);
           col += tint * intensity;
         }
       }
@@ -147,68 +145,71 @@
       vec2 bh = (u_bhCenter - 0.5) * vec2(aspect, 1.0);
       vec2 m = (u_mouse - 0.5) * 0.032;
 
-      // Exact Schwarzschild + strong-field light deflection centered on the black hole
+      // Exact Schwarzschild gravitational lens mapping: beta = d * (1 - rE^2 / r^2)
+      // Stars passing near rE stretch tangentially into Einstein arcs and produce
+      // inverted secondary counter-images between rS and rE!
       vec2 d = p - bh;
       float dist = length(d);
       vec2 dir = d / max(dist, 1e-5);
       float rS = max(u_bhRadius, 0.04);
       float u = dist / rS;
 
-      // Einstein ring sits naturally outside the photon sphere (~1.42x shadow radius)
-      float einsteinR = rS * 1.42;
-      float weakBend = (einsteinR * einsteinR) / max(dist, rS * 0.52);
-      float strongBend = rS * 0.24 / pow(max(u - 0.90, 0.10), 1.08);
-      float totalBend = weakBend + strongBend;
+      // Einstein radius sits visibly outside the golden accretion halo
+      float rE = rS * 1.54;
+      float invU2 = (rE * rE) / max(dist * dist, rS * rS * 0.85);
 
-      // Deflected sky coordinates: naturally shears passing stars into tangential Einstein arcs
-      vec2 skyP = p - dir * totalBend;
+      // Strong-field logarithmic deflection near the photon sphere (u -> 1.0)
+      float strongPull = rS * 0.18 * log(1.0 + 1.15 / max(u - 0.92, 0.05));
+      vec2 beta = d * (1.0 - invU2) - dir * strongPull;
 
-      // Subtle relativistic frame-dragging twist right outside the photon sphere
-      float frameDrag = 0.16 / pow(max(u, 0.95), 2.8);
-      skyP = bh + rot2(frameDrag) * (skyP - bh);
+      // Relativistic Kerr frame-dragging swirl near the black hole
+      float dragAngle = 0.34 / pow(max(u, 0.94), 2.35);
+      beta = rot2(dragAngle) * beta;
 
-      // Radial compression Jacobian for smooth anti-aliased lensing arcs
-      float jac = 1.0 + (einsteinR * einsteinR) / max(dist * dist, rS * rS * 0.7);
+      vec2 skyP = bh + beta;
 
-      // Majestic slow cosmic rotation + multi-layer parallax drift
-      vec2 spaceBase = rot2(u_time * 0.0075) * skyP;
+      // How strongly this pixel is lensed (0 far away -> 1 right on the Einstein ring)
+      float lensZone = clamp(exp(-abs(dist - rE) / (rS * 0.65)) + exp(-max(u - 1.0, 0.0) * 2.2), 0.0, 1.0);
 
-      // Faint realistic Milky Way galactic band + dark obscuring dust lanes
-      vec2 mwCoord = rot2(-0.46) * (spaceBase + vec2(u_time * 0.002, 0.0) + m * 0.15);
-      float bandProfile = exp(-abs(mwCoord.y + 0.04) * 3.8);
+      // Steady cosmic drift so you watch stars glide into the gravity well and bend into arcs
+      vec2 spaceBase = rot2(u_time * 0.008) * skyP;
+
+      // Faint realistic Milky Way band & obscuring dark dust lanes (also lensed!)
+      vec2 mwCoord = rot2(-0.46) * (spaceBase + vec2(u_time * 0.003, 0.0) + m * 0.14);
+      float bandProfile = exp(-abs(mwCoord.y + 0.04) * 3.6);
       float starCloud = fbm(mwCoord * vec2(2.6, 5.2) + vec2(1.4, -0.8));
       float fineCloud = fbm(mwCoord * vec2(6.5, 11.0) + starCloud * 1.6);
       float darkLane = smoothstep(0.36, 0.72, fbm(mwCoord * vec2(4.2, 8.8) + vec2(8.3, 2.1)));
 
       vec3 galacticLight = mix(
-        vec3(0.022, 0.032, 0.056),
-        vec3(0.072, 0.054, 0.038),
+        vec3(0.022, 0.034, 0.062),
+        vec3(0.075, 0.054, 0.036),
         smoothstep(0.25, 0.75, fineCloud)
-      ) * bandProfile * pow(starCloud, 1.35) * (1.0 - 0.72 * darkLane) * 0.85;
+      ) * bandProfile * pow(starCloud, 1.35) * (1.0 - 0.70 * darkLane) * 0.85;
 
-      // Faint background extinction from dark dust clouds
-      float dustDim = 1.0 - 0.55 * darkLane * bandProfile;
+      float dustDim = 1.0 - 0.50 * darkLane * bandProfile;
 
-      // 4 depth-parallax star tiers (micro dust -> dense field -> medium -> hero stars)
+      // 4 depth-parallax star layers (faster drift makes live star-bending clearly visible)
       vec3 stars = vec3(0.0);
-      stars += starLayer(spaceBase + vec2(u_time * 0.0022,  u_time * 0.0008) + m * 0.18, 72.0, 0.56, 0.45 * dustDim, 0.010, 0.026, 0.0,  jac);
-      stars += starLayer(spaceBase + vec2(u_time * 0.0044, -u_time * 0.0014) + m * 0.40, 38.0, 0.44, 0.78 * dustDim, 0.012, 0.036, 0.0,  jac);
-      stars += starLayer(spaceBase + vec2(u_time * 0.0072,  u_time * 0.0022) + m * 0.72, 20.0, 0.32, 1.15,           0.014, 0.046, 0.22, jac);
-      stars += starLayer(spaceBase + vec2(u_time * 0.0105, -u_time * 0.0030) + m * 1.05, 10.5, 0.20, 1.55,           0.016, 0.058, 0.52, jac);
+      stars += starLayer(spaceBase + vec2(u_time * 0.0045,  u_time * 0.0014) + m * 0.18, 68.0, 0.58, 0.48 * dustDim, 0.011, 0.028, 0.0,  lensZone);
+      stars += starLayer(spaceBase + vec2(u_time * 0.0085, -u_time * 0.0022) + m * 0.42, 36.0, 0.48, 0.84 * dustDim, 0.014, 0.040, 0.0,  lensZone);
+      stars += starLayer(spaceBase + vec2(u_time * 0.0135,  u_time * 0.0034) + m * 0.74, 19.0, 0.36, 1.24,           0.016, 0.052, 0.22, lensZone);
+      stars += starLayer(spaceBase + vec2(u_time * 0.0195, -u_time * 0.0046) + m * 1.08, 10.5, 0.24, 1.60,           0.020, 0.066, 0.48, lensZone);
 
-      // Physical Einstein-ring magnification brightening & faint warm gravitational scatter
-      float einsteinMag = 1.0 + 1.15 * exp(-abs(u - 1.36) * 5.2);
+      // Physical gravitational magnification right along the Einstein ring
+      float einsteinMag = 1.0 + 1.35 * exp(-abs(dist - rE) / (rS * 0.34));
       stars *= einsteinMag;
 
-      vec3 col = vec3(0.0025, 0.0030, 0.0048) + galacticLight + stars;
+      // Subtle warm golden light scatter bleeding softly from the photon sphere
+      float gravHaze = exp(-max(u - 1.0, 0.0) * 3.1) * 0.055;
+      vec3 col = vec3(0.002, 0.0028, 0.0048) + galacticLight + stars + vec3(1.0, 0.62, 0.32) * gravHaze;
 
       // Pure black event horizon occlusion
       float shadowMask = smoothstep(rS * 0.96, rS * 1.03, dist);
       col *= shadowMask;
 
-      col = aces(col * 1.15);
+      col = aces(col * 1.18);
 
-      // Subtle photographic sensor grain
       float grain = (hash21(gl_FragCoord.xy + fract(u_time) * 100.0) - 0.5) * 0.012;
       col = max(col + grain, 0.0);
 
@@ -217,8 +218,7 @@
   `;
 
   /* ------------------------------------------------------------------------
-     SHADER B: 3D GEODESIC RAY-MARCHED RELATIVISTIC BLACK HOLE
-     Exact Schwarzschild null geodesic (acc = -1.5 * h^2 * pos / r^5)
+     SHADER B: SEAMLESS 3D GEODESIC RAY-MARCHED RELATIVISTIC BLACK HOLE
      ------------------------------------------------------------------------ */
   const BLACKHOLE_FRAGMENT_SHADER = `
     precision highp float;
@@ -262,14 +262,13 @@
       return mat2(c, -s, s, c);
     }
 
-    // Physical blackbody radiation approximation (T normalized 0..1.5)
     vec3 blackbody(float temp) {
       float t = clamp(temp, 0.0, 1.6);
-      vec3 c0 = vec3(0.28, 0.03, 0.005); // Deep crimson ember
-      vec3 c1 = vec3(0.92, 0.24, 0.03);  // Molten orange
-      vec3 c2 = vec3(1.00, 0.66, 0.24);  // Radiant gold
-      vec3 c3 = vec3(1.00, 0.94, 0.84);  // Incandescent white-gold
-      vec3 c4 = vec3(0.92, 0.96, 1.00);  // Relativistic blue-white plasma
+      vec3 c0 = vec3(0.26, 0.03, 0.005);
+      vec3 c1 = vec3(0.92, 0.25, 0.04);
+      vec3 c2 = vec3(1.00, 0.68, 0.28);
+      vec3 c3 = vec3(1.00, 0.95, 0.86);
+      vec3 c4 = vec3(0.92, 0.96, 1.00);
 
       vec3 col = mix(c0, c1, smoothstep(0.0, 0.35, t));
       col = mix(col, c2, smoothstep(0.30, 0.72, t));
@@ -282,7 +281,6 @@
       return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
     }
 
-    // Evaluate thin relativistic MHD accretion disk emission at equatorial hit point
     void sampleAccretionDisk(
       vec3 hit,
       vec3 rayDir,
@@ -293,9 +291,8 @@
     ) {
       float r = length(hit.xz);
 
-      // Inner cutoff right near ISCO (keeps central event horizon shadow pitch black)
       float innerEdge = smoothstep(2.68, 3.05, r);
-      float outerEdge = smoothstep(6.35, 3.65, r);
+      float outerEdge = smoothstep(6.25, 3.60, r);
       float radialEnv = innerEdge * outerEdge;
 
       if (radialEnv <= 0.001) {
@@ -304,30 +301,26 @@
         return;
       }
 
-      // Differential Keplerian shear: inner orbits whip around much faster than outer rings
-      float speed = 0.42 + prog * 0.22;
-      float shearAngle = time * speed * pow(3.0 / max(r, 1.5), 1.35) + 2.35 * log(r);
+      // Differential Keplerian shear (100% seamless — zero atan discontinuities)
+      float speed = 0.44 + prog * 0.22;
+      float shearAngle = time * speed * pow(3.0 / max(r, 1.5), 1.35) + 2.4 * log(r);
 
-      // Seamless rotated Cartesian sampling (zero atan branch seam!)
       vec2 p1 = rot2(shearAngle) * hit.xz;
       vec2 p2 = rot2(shearAngle * 1.48 - 0.9) * hit.xz;
 
-      float turbA = fbm2(p1 * 1.35);
-      float turbB = fbm2(p2 * 2.65 + vec2(turbA * 1.8, -turbA * 1.4));
+      float turbA = fbm2(p1 * 1.40);
+      float turbB = fbm2(p2 * 2.75 + vec2(turbA * 1.8, -turbA * 1.4));
 
-      // Fine concentric magneto-rotational plasma rings + wispy spiral filaments
       float fineRings = 0.58 + 0.42 * sin(r * 13.5 + turbA * 5.2 - time * 0.45);
       float filaments = smoothstep(0.18, 0.88, turbB * 0.68 + turbA * 0.32);
       float innerHeatBoost = 1.0 + 1.85 * exp(-(r - 2.85) * 2.2);
 
-      // Relativistic Doppler beaming & gravitational redshift
       vec3 orbDir = normalize(vec3(-hit.z, 0.0, hit.x));
       float beta = clamp(sqrt(0.46 / max(r - 0.9, 0.35)), 0.0, 0.52);
       float doppler = sqrt(1.0 - beta * beta) / max(1.0 - beta * dot(orbDir, -rayDir), 0.38);
       float gravRed = sqrt(clamp(1.0 - 1.0 / max(r, 1.02), 0.12, 1.0));
       float g = doppler * gravRed;
 
-      // Temperature falls off radially and shifts with Doppler factor g
       float baseTemp = mix(1.08, 0.18, clamp((r - 2.75) / 3.4, 0.0, 1.0));
       float localTemp = baseTemp * pow(g, 0.95) * (0.72 + 0.48 * filaments);
 
@@ -343,9 +336,8 @@
       vec2 p = (uv - 0.5) * 2.0;
       p.x *= u_resolution.x / max(u_resolution.y, 1.0);
 
-      // Steep cinematic camera elevation (~66 deg) + subtle interactive 3D mouse orbit
       float camDist = 18.0;
-      float elev = 1.155 + (u_mouse.y - 0.5) * 0.14;
+      float elev = 1.18 + (u_mouse.y - 0.5) * 0.14;
       float azim = 0.42 + (u_mouse.x - 0.5) * 0.22;
 
       vec3 camPos = camDist * vec3(
@@ -358,11 +350,10 @@
       vec3 right = normalize(cross(forward, vec3(0.0, 1.0, 0.0)));
       vec3 up = cross(right, forward);
 
-      // Calibrated FOV: critical shadow (b_c = 2.598) projects cleanly to |p| = 0.36
+      // Calibrated FOV: event horizon shadow projects cleanly to |p| = 0.36
       float fovScale = 0.4052;
       vec3 rd = normalize(forward + fovScale * (p.x * right + p.y * up));
 
-      // Conserved specific angular momentum squared for exact Schwarzschild geodesic
       vec3 pos = camPos;
       vec3 vel = rd;
       vec3 L = cross(pos, vel);
@@ -374,7 +365,6 @@
       float minR = 100.0;
       float photonGlow = 0.0;
 
-      // 64-step symplectic Velocity Verlet geodesic ray-march
       for (int i = 0; i < 64; i++) {
         float r2 = dot(pos, pos);
         float r = sqrt(r2);
@@ -404,7 +394,6 @@
         vec3 acc1 = -1.5 * h2 * pos / (r2n * r2n * rn);
         vel = vel + 0.5 * (acc0 + acc1) * dt;
 
-        // Exact equatorial plane intersection (captures primary disk + secondary lensed ring!)
         if (prevPos.y * pos.y <= 0.0) {
           float denom = prevPos.y - pos.y;
           float frac = abs(denom) > 1e-6 ? clamp(prevPos.y / denom, 0.0, 1.0) : 0.5;
@@ -419,36 +408,31 @@
           if (transmittance < 0.03) break;
         }
 
-        // Subtle relativistic photon-sphere scatter as rays graze r = 1.5 r_s
         if (r < 2.25) {
           float shell = exp(-abs(r - 1.52) * 5.8);
           photonGlow += shell * dt * 0.18 * transmittance;
         }
       }
 
-      // Razor-sharp relativistic photon ring right at the shadow boundary (n >= 1 orbits)
       if (!captured) {
         float ringFactor = exp(-max(minR - 1.50, 0.0) * 6.5);
-        float dopplerRim = 0.78 + 0.28 * cos(atan(p.y, p.x) + 0.65);
-        vec3 photonRingCol = blackbody(1.22 * dopplerRim) * (ringFactor * 1.15 + photonGlow * 0.75) * dopplerRim;
+        // Smooth seamless Doppler rim (using normalized unit vector, never discontinuous atan)
+        vec2 nP = p / max(length(p), 1e-5);
+        float dopplerRim = 0.80 + 0.25 * dot(nP, vec2(0.79, -0.61));
+        vec3 photonRingCol = blackbody(1.22 * dopplerRim) * (ringFactor * 1.18 + photonGlow * 0.76) * dopplerRim;
         accumCol += photonRingCol * (0.45 + 0.55 * transmittance);
       }
 
-      // Soft outer edge fade so glowing plasma never touches the expanded canvas border
       float edgeFade = smoothstep(0.99, 0.78, length(p));
       accumCol *= edgeFade;
 
-      // Filmic tone mapping
       vec3 col = aces(accumCol * 1.18);
 
-      // Inside event horizon: pure abyssal black (100% opaque to block background stars)
       if (captured) {
-        // Keep the shadow pure black so centered UI typography has maximum contrast
-        float rimLeak = smoothstep(0.31, 0.365, length(p));
+        float rimLeak = smoothstep(0.315, 0.365, length(p));
         col *= rimLeak;
       }
 
-      // Valid premultiplied alpha: opaque inside shadow, glowing translucent plasma outside
       float maxCh = max(col.r, max(col.g, col.b));
       float diskAlpha = clamp(max(1.0 - transmittance, maxCh), 0.0, 1.0);
       float alpha = captured ? 1.0 : clamp(max(diskAlpha * edgeFade, maxCh), 0.0, 1.0);
@@ -591,15 +575,17 @@
   }
 
   /* ------------------------------------------------------------------------
-     Unified Shader Engine Controller
+     Unified Shader Engine + Subtle Gravitational HUD Distortion Controller
      ------------------------------------------------------------------------ */
   class ShaderEngine {
     constructor() {
       this.starCanvas = document.getElementById('prism-canvas');
       this.holeCanvas = document.getElementById('eclipse-canvas');
       this.heroSection = document.getElementById('hero-section');
+      this.coreEl = document.getElementById('eclipse-core');
+      this.warpTurb = document.getElementById('bh-warp-turb');
+      this.warpDisp = document.getElementById('bh-warp-disp');
 
-      // Expand black hole canvas beyond its layout box so accretion disk never clips
       if (this.holeCanvas) {
         this.holeCanvas.style.inset = '-28%';
         this.holeCanvas.style.width = '156%';
@@ -626,6 +612,7 @@
       this.rafId = null;
       this.startTime = performance.now();
       this.elapsedPaused = 0;
+      this.lastWarpUpdate = 0;
 
       if (!this.stars.ready && !this.hole.ready) {
         document.body.classList.add('webgl-fallback');
@@ -645,7 +632,6 @@
       const vh = Math.max(window.innerHeight, 1);
       this.bhCenter.x = (rect.left + rect.width * 0.5) / vw;
       this.bhCenter.y = 1.0 - (rect.top + rect.height * 0.5) / vh;
-      // Exact match to calibrated shadowNDC = 0.36 inside BLACKHOLE_FRAGMENT_SHADER
       this.bhRadius = (rect.height * 0.5 * 0.36) / vh;
       this.boundsDirty = false;
     }
@@ -738,6 +724,32 @@
       this.drawFrame(this.elapsedPaused * 0.001 + 2.4);
     }
 
+    updateInfoDistortion(timeSec) {
+      if (!this.coreEl) return;
+      if (this.mode === 'LOW' || !this.heroInView) {
+        this.coreEl.style.transform = '';
+        return;
+      }
+
+      // Ultra-subtle gravitational optical tilt & breathing magnification
+      const mx = (this.mouseSmooth.x - 0.5) * 2.0;
+      const my = (this.mouseSmooth.y - 0.5) * 2.0;
+      const rx = (-my * 2.4 + Math.sin(timeSec * 0.55) * 0.6).toFixed(2);
+      const ry = (mx * 2.8 + Math.cos(timeSec * 0.48) * 0.6).toFixed(2);
+      const sc = (1.0 + Math.sin(timeSec * 0.7) * 0.0045).toFixed(4);
+      this.coreEl.style.transform = `perspective(820px) rotateX(${rx}deg) rotateY(${ry}deg) scale(${sc})`;
+
+      // Gently breathe the SVG gravitational displacement map (~18fps for zero CPU overhead)
+      if (timeSec - this.lastWarpUpdate > 0.055 && this.warpTurb && this.warpDisp) {
+        this.lastWarpUpdate = timeSec;
+        const fx = (0.0105 + Math.sin(timeSec * 0.42) * 0.0018).toFixed(4);
+        const fy = (0.0135 + Math.cos(timeSec * 0.36) * 0.0018).toFixed(4);
+        const amp = (1.75 + Math.sin(timeSec * 0.85) * 0.42).toFixed(2);
+        this.warpTurb.setAttribute('baseFrequency', `${fx} ${fy}`);
+        this.warpDisp.setAttribute('scale', amp);
+      }
+    }
+
     drawFrame(timeSec) {
       if (this.boundsDirty) {
         this.updateBlackHoleBounds();
@@ -770,6 +782,8 @@
           this.bhRadius
         );
       }
+
+      this.updateInfoDistortion(timeSec);
     }
   }
 
