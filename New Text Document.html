@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Roblox Developer DevEx Goal & Portfolio Analytics Dashboard with native WebGL GLSL shaders." />
+  <title>DEVEX // $10,000 ROBLOX PORTFOLIO TRACKER</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-shader-mode="DUAL">
+  <!-- Full-Viewport Chromatic Prism Flow WebGL Canvas -->
+  <canvas id="prism-canvas" aria-hidden="true"></canvas>
+  <div class="prism-fallback" aria-hidden="true"></div>
+  <div class="vignette-overlay" aria-hidden="true"></div>
+
+  <!-- Top Industrial Header -->
+  <header class="site-header">
+    <div class="header-left">
+      <span class="brand-mark">
+        <span class="pulse-dot"></span>
+        <span>DEVEX.OS</span>
+      </span>
+      <span class="header-divider">//</span>
+      <span id="sync-status-label" class="mono-muted">LOCAL PORTFOLIO</span>
+    </div>
+
+    <div class="header-right">
+      <div class="shader-switcher" role="group" aria-label="Shader visual mode">
+        <button type="button" class="shader-btn active" data-mode="DUAL">DUAL</button>
+        <button type="button" class="shader-btn" data-mode="PRISM">PRISM</button>
+        <button type="button" class="shader-btn" data-mode="ECLIPSE">ECLIPSE</button>
+        <button type="button" class="shader-btn" data-mode="LOW">LOW FX</button>
+      </div>
+      <button type="button" id="open-settings-btn" class="btn-outline btn-xs">SETTINGS / SYNC</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- TOP HERO SECTION: EDITABLE $10K GOAL INSIDE MATRIX ECLIPSE -->
+    <section id="hero-section" class="hero-section">
+      <div class="hero-status-line">
+        <span class="status-pill">
+          <span class="pulse-dot emerald"></span>
+          <span>LIVE PORTFOLIO TRACKER // DEVEX GOAL</span>
+        </span>
+        <div class="unit-toggle" role="group" aria-label="Primary display currency">
+          <button type="button" id="unit-usd-btn" class="unit-btn active" data-unit="USD">USD</button>
+          <button type="button" id="unit-robux-btn" class="unit-btn" data-unit="ROBUX">R$</button>
+        </div>
+      </div>
+
+      <!-- Centered Dithered Matrix Eclipse Shader Stage -->
+      <div class="eclipse-stage">
+        <canvas id="eclipse-canvas" aria-hidden="true"></canvas>
+        <div class="eclipse-fallback" aria-hidden="true"></div>
+
+        <div class="eclipse-core">
+          <button
+            type="button"
+            id="goal-title-btn"
+            class="goal-title-btn"
+            title="Click to edit goal title and target"
+          >
+            ROAD TO $10,000
+          </button>
+
+          <button
+            type="button"
+            id="goal-amount-btn"
+            class="goal-amount-btn"
+            title="Click to edit earnings goal, override, or DevEx rate"
+          >
+            <span id="hero-earned-display">$0</span>
+          </button>
+
+          <div class="goal-target-line">
+            <span class="mono-muted">TARGET</span>
+            <button type="button" id="hero-target-btn" class="inline-edit-chip" title="Click to change target">
+              $10,000
+            </button>
+            <span class="mono-muted">·</span>
+            <span id="hero-secondary-display" class="mono-emerald">0 R$</span>
+          </div>
+
+          <div class="goal-progress-readout">
+            <span id="hero-pct-display" class="pct-value">0.0%</span>
+            <span class="mono-muted">COMPLETE</span>
+            <span class="mono-muted">|</span>
+            <span id="hero-remaining-display" class="mono-light">$10,000 LEFT</span>
+          </div>
+
+          <div id="hero-pace-display" class="goal-pace-line mono-muted">
+            SET DEADLINE FOR DAILY PACE
+          </div>
+
+          <div id="hero-rate-badge" class="rate-micro-badge">
+            DEVEX $0.0038 / R$ · AUTO-SUM
+          </div>
+        </div>
+      </div>
+
+      <!-- Compact Industrial CTA Row -->
+      <div class="hero-actions">
+        <button type="button" id="add-game-btn" class="btn-primary">+ ADD GAME</button>
+        <button type="button" id="edit-goal-btn" class="btn-outline">EDIT GOAL / RATE</button>
+      </div>
+
+      <div class="hero-links">
+        <button type="button" id="refresh-live-btn" class="text-link-btn">REFRESH LIVE STATS</button>
+        <span class="mono-muted">/</span>
+        <button type="button" id="quick-export-btn" class="text-link-btn">EXPORT JSON</button>
+        <span class="mono-muted">/</span>
+        <a href="#games-section" class="text-link-btn">VIEW GAMES ↓</a>
+      </div>
+
+      <!-- Translucent Hairline KPI Strip -->
+      <div class="kpi-strip" aria-label="Portfolio summary metrics">
+        <div class="kpi-cell">
+          <span class="kpi-label">TOTAL VISITS</span>
+          <span id="kpi-visits" class="kpi-value">0</span>
+        </div>
+        <div class="kpi-cell">
+          <span class="kpi-label">CONCURRENT (CCU)</span>
+          <span class="kpi-value kpi-live">
+            <span class="pulse-dot emerald"></span>
+            <span id="kpi-ccu">0</span>
+          </span>
+        </div>
+        <div class="kpi-cell">
+          <span class="kpi-label">TOTAL FAVORITES</span>
+          <span id="kpi-favorites" class="kpi-value">0</span>
+        </div>
+        <div class="kpi-cell">
+          <span class="kpi-label">AVG LIKE RATIO</span>
+          <span id="kpi-like-ratio" class="kpi-value">0.0%</span>
+        </div>
+        <div class="kpi-cell">
+          <span class="kpi-label">PORTFOLIO RPM</span>
+          <span id="kpi-rpm" class="kpi-value">$0.00</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- BOTTOM SECTION: ALL ROBLOX GAMES GRID -->
+    <section id="games-section" class="games-section">
+      <div class="section-head">
+        <div>
+          <p class="section-eyebrow">// DEPLOYED EXPERIENCES</p>
+          <h2 class="section-title">ROBLOX GAMES PORTFOLIO</h2>
+        </div>
+        <div class="section-count mono-muted">
+          <span id="games-count-label">0 GAMES</span>
+        </div>
+      </div>
+
+      <!-- Toolbar: Search, Sort, Status Filter -->
+      <div class="games-toolbar">
+        <div class="search-box">
+          <span class="search-prefix">&gt;_</span>
+          <input
+            type="text"
+            id="game-search-input"
+            placeholder="SEARCH GAMES BY TITLE, GENRE, OR UNIVERSE ID..."
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="toolbar-right">
+          <div class="filter-tabs" role="tablist" aria-label="Filter games by status">
+            <button type="button" class="filter-tab active" data-status="ALL">ALL</button>
+            <button type="button" class="filter-tab" data-status="Live">LIVE</button>
+            <button type="button" class="filter-tab" data-status="In Development">IN DEV</button>
+            <button type="button" class="filter-tab" data-status="Archived">ARCHIVED</button>
+          </div>
+
+          <select id="game-sort-select" class="mono-select" aria-label="Sort games">
+            <option value="revenue">SORT: MOST REVENUE</option>
+            <option value="visits">SORT: MOST VISITS</option>
+            <option value="ccu">SORT: MOST PLAYING</option>
+            <option value="likeRatio">SORT: HIGHEST LIKE RATIO</option>
+            <option value="updated">SORT: RECENTLY UPDATED</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Games Grid -->
+      <div id="games-grid" class="games-grid"></div>
+
+      <!-- Empty State -->
+      <div id="games-empty" class="empty-state hidden">
+        <p class="mono-muted">NO GAMES MATCH YOUR CURRENT FILTER.</p>
+        <button type="button" id="empty-add-game-btn" class="btn-outline">+ ADD CUSTOM GAME</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>ZERO-BACKEND STATIC SITE // GITHUB PAGES READY</span>
+    <span>ALL PRIVATE STATS STORED LOCALLY IN YOUR BROWSER</span>
+  </footer>
+
+  <!-- SLIDE-OVER GAME DETAILS DRAWER -->
+  <div id="drawer-backdrop" class="modal-backdrop hidden" aria-hidden="true"></div>
+  <aside id="game-drawer" class="game-drawer hidden" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <div class="drawer-header">
+      <div class="drawer-header-meta">
+        <span id="drawer-status-badge" class="status-badge">LIVE</span>
+        <span id="drawer-universe-label" class="mono-muted">UID: —</span>
+      </div>
+      <div class="drawer-header-actions">
+        <button type="button" id="drawer-toggle-edit-btn" class="btn-outline btn-xs">EDIT STATS</button>
+        <button type="button" id="drawer-close-btn" class="icon-close-btn" aria-label="Close drawer">✕</button>
+      </div>
+    </div>
+
+    <div class="drawer-body">
+      <!-- View Mode -->
+      <div id="drawer-view-mode">
+        <div class="drawer-banner-wrap">
+          <img id="drawer-banner-img" src="" alt="" class="drawer-banner-img" />
+          <div class="drawer-banner-overlay"></div>
+          <a id="drawer-play-link" href="#" target="_blank" rel="noopener noreferrer" class="btn-primary drawer-play-btn">
+            PLAY ON ROBLOX ↗
+          </a>
+        </div>
+
+        <h2 id="drawer-title" class="drawer-title">Game Title</h2>
+        <p id="drawer-description" class="drawer-description"></p>
+
+        <div class="drawer-dates mono-muted">
+          <span>CREATED: <strong id="drawer-created">—</strong></span>
+          <span>UPDATED: <strong id="drawer-updated">—</strong></span>
+        </div>
+
+        <!-- Monetization & Goal Impact -->
+        <div class="drawer-section">
+          <div class="drawer-section-head">
+            <span>MONETIZATION &amp; GOAL CONTRIBUTION</span>
+            <span id="drawer-goal-share-badge" class="mono-emerald">0.0% OF GOAL</span>
+          </div>
+          <div class="drawer-stat-grid">
+            <div class="stat-box accent-orange">
+              <span class="stat-label">USD EQUIVALENT</span>
+              <span id="drawer-usd" class="stat-val">$0</span>
+            </div>
+            <div class="stat-box accent-emerald">
+              <span class="stat-label">EARNED ROBUX</span>
+              <span id="drawer-robux" class="stat-val">0 R$</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">MONTHLY REV</span>
+              <span id="drawer-monthly-rev" class="stat-val">$0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">RPM (USD / 1K)</span>
+              <span id="drawer-rpm" class="stat-val">$0.00</span>
+            </div>
+          </div>
+          <div class="drawer-progress-track">
+            <div id="drawer-progress-fill" class="drawer-progress-fill"></div>
+          </div>
+        </div>
+
+        <!-- Public Engagement Stats -->
+        <div class="drawer-section">
+          <div class="drawer-section-head">
+            <span>PUBLIC ENGAGEMENT METRICS</span>
+            <span id="drawer-like-pct" class="mono-emerald">0% LIKED</span>
+          </div>
+          <div class="drawer-stat-grid cols-3">
+            <div class="stat-box">
+              <span class="stat-label">PLAYING (CCU)</span>
+              <span id="drawer-ccu" class="stat-val">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">TOTAL VISITS</span>
+              <span id="drawer-visits" class="stat-val">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">FAVORITES</span>
+              <span id="drawer-favorites" class="stat-val">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">UPVOTES</span>
+              <span id="drawer-upvotes" class="stat-val">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">DOWNVOTES</span>
+              <span id="drawer-downvotes" class="stat-val">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">MAX SERVERS</span>
+              <span id="drawer-max-players" class="stat-val">0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive SVG Chart: Monthly Revenue & Visits -->
+        <div class="drawer-section">
+          <div class="drawer-section-head">
+            <span>MONTHLY REVENUE &amp; VISITS HISTORY</span>
+            <div class="chart-legend">
+              <span class="legend-item"><i class="swatch emerald"></i>USD</span>
+              <span class="legend-item"><i class="swatch orange"></i>VISITS</span>
+            </div>
+          </div>
+          <div id="drawer-chart-container" class="chart-container"></div>
+          <div id="chart-tooltip" class="chart-tooltip hidden"></div>
+        </div>
+
+        <!-- Developer Notes -->
+        <div class="drawer-section">
+          <div class="drawer-section-head">
+            <span>PRIVATE RETENTION &amp; DEV NOTES</span>
+          </div>
+          <pre id="drawer-notes" class="notes-display">No notes added yet.</pre>
+        </div>
+      </div>
+
+      <!-- Edit Mode -->
+      <form id="drawer-edit-form" class="drawer-edit-form hidden">
+        <div class="form-grid">
+          <label class="field span-2">
+            <span>GAME TITLE</span>
+            <input type="text" name="name" required />
+          </label>
+          <label class="field">
+            <span>STATUS</span>
+            <select name="status">
+              <option value="Live">Live</option>
+              <option value="In Development">In Development</option>
+              <option value="Archived">Archived</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>GENRE / TAG</span>
+            <input type="text" name="genre" placeholder="Horror, Simulator..." />
+          </label>
+          <label class="field">
+            <span>UNIVERSE ID</span>
+            <input type="text" name="universeId" placeholder="Optional for live sync" />
+          </label>
+          <label class="field">
+            <span>ROOT PLACE ID</span>
+            <input type="text" name="rootPlaceId" placeholder="For Play link" />
+          </label>
+          <label class="field span-2">
+            <span>THUMBNAIL IMAGE URL (LEAVE BLANK FOR PROCEDURAL COVER)</span>
+            <input type="url" name="thumbnailUrl" placeholder="https://..." />
+          </label>
+          <label class="field span-2">
+            <span>DESCRIPTION</span>
+            <textarea name="description" rows="2"></textarea>
+          </label>
+
+          <div class="form-section-title span-2">MONETIZATION (PRIVATE)</div>
+          <label class="field">
+            <span>EARNED ROBUX (TOTAL)</span>
+            <input type="number" name="earnedRobux" min="0" step="1" />
+          </label>
+          <label class="field">
+            <span>MONTHLY REVENUE (USD)</span>
+            <input type="number" name="monthlyRevenueUsd" min="0" step="0.01" />
+          </label>
+
+          <div class="form-section-title span-2">ENGAGEMENT STATS</div>
+          <label class="field">
+            <span>CONCURRENT (CCU)</span>
+            <input type="number" name="playing" min="0" step="1" />
+          </label>
+          <label class="field">
+            <span>TOTAL VISITS</span>
+            <input type="number" name="visits" min="0" step="1" />
+          </label>
+          <label class="field">
+            <span>FAVORITES</span>
+            <input type="number" name="favorites" min="0" step="1" />
+          </label>
+          <label class="field">
+            <span>MAX SERVER SIZE</span>
+            <input type="number" name="maxPlayers" min="1" step="1" />
+          </label>
+          <label class="field">
+            <span>UPVOTES</span>
+            <input type="number" name="upVotes" min="0" step="1" />
+          </label>
+          <label class="field">
+            <span>DOWNVOTES</span>
+            <input type="number" name="downVotes" min="0" step="1" />
+          </label>
+
+          <div class="form-section-title span-2">
+            <span>MONTHLY HISTORY LOG</span>
+            <button type="button" id="add-history-row-btn" class="btn-outline btn-xs">+ ADD MONTH</button>
+          </div>
+          <div id="history-editor-rows" class="history-editor-rows span-2"></div>
+
+          <label class="field span-2">
+            <span>PRIVATE NOTES (D1/D7 RETENTION, AVG SESSION, UPDATE LOG)</span>
+            <textarea name="notes" rows="4"></textarea>
+          </label>
+        </div>
+
+        <div class="drawer-form-footer">
+          <button type="button" id="drawer-delete-btn" class="btn-danger">DELETE GAME</button>
+          <div class="drawer-form-footer-right">
+            <button type="button" id="drawer-cancel-edit-btn" class="btn-outline">CANCEL</button>
+            <button type="submit" class="btn-primary">SAVE CHANGES</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </aside>
+
+  <!-- GOAL & DEVEX RATE MODAL -->
+  <div id="goal-modal" class="modal-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="goal-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="goal-modal-title">EDIT GOAL &amp; DEVEX RATE</h3>
+        <button type="button" class="icon-close-btn" data-close-modal="goal-modal" aria-label="Close">✕</button>
+      </div>
+      <form id="goal-form" class="modal-body">
+        <div class="form-grid">
+          <label class="field span-2">
+            <span>GOAL TITLE</span>
+            <input type="text" name="title" required />
+          </label>
+          <label class="field">
+            <span>TARGET AMOUNT (USD)</span>
+            <input type="number" name="targetAmount" min="1" step="1" required />
+          </label>
+          <label class="field">
+            <span>CURRENCY SYMBOL</span>
+            <input type="text" name="currencySymbol" maxlength="4" value="$" required />
+          </label>
+          <label class="field span-2">
+            <span>TARGET DEADLINE (OPTIONAL)</span>
+            <input type="date" name="deadline" />
+          </label>
+
+          <div class="form-section-title span-2">DEVEX EXCHANGE RATE (USD PER EARNED ROBUX)</div>
+          <div class="preset-row span-2" id="devex-presets">
+            <button type="button" class="preset-btn" data-rate="0.0038">STANDARD ($0.0038)</button>
+            <button type="button" class="preset-btn" data-rate="0.0054">U.S. 18+ ($0.0054)</button>
+            <button type="button" class="preset-btn" data-rate="0.0035">LEGACY ($0.0035)</button>
+          </div>
+          <label class="field span-2">
+            <span>CUSTOM DEVEX RATE (USD / R$)</span>
+            <input type="number" name="devexRate" min="0.0001" step="0.0001" required />
+            <small id="devex-calc-hint" class="field-hint"></small>
+          </label>
+
+          <div class="form-section-title span-2">EARNINGS CALCULATION MODE</div>
+          <label class="checkbox-field span-2">
+            <input type="checkbox" name="useManualOverride" id="use-manual-override-cb" />
+            <span>USE MANUAL GLOBAL EARNINGS OVERRIDE (INSTEAD OF AUTO-SUMMING GAMES)</span>
+          </label>
+          <label class="field span-2" id="manual-override-field">
+            <span>MANUAL TOTAL EARNINGS (USD)</span>
+            <input type="number" name="manualEarningsUsd" min="0" step="0.01" />
+          </label>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-outline" data-close-modal="goal-modal">CANCEL</button>
+          <button type="submit" class="btn-primary">SAVE GOAL</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ADD NEW GAME MODAL -->
+  <div id="add-game-modal" class="modal-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="add-game-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="add-game-title">ADD ROBLOX GAME</h3>
+        <button type="button" class="icon-close-btn" data-close-modal="add-game-modal" aria-label="Close">✕</button>
+      </div>
+      <form id="add-game-form" class="modal-body">
+        <div class="form-grid">
+          <label class="field span-2">
+            <span>GAME TITLE</span>
+            <input type="text" name="name" placeholder="e.g. LIMINAL SECTOR 09" required />
+          </label>
+          <label class="field">
+            <span>STATUS</span>
+            <select name="status">
+              <option value="Live">Live</option>
+              <option value="In Development">In Development</option>
+              <option value="Archived">Archived</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>GENRE</span>
+            <input type="text" name="genre" placeholder="Horror, Obby, Tycoon" />
+          </label>
+          <label class="field">
+            <span>UNIVERSE ID (OPTIONAL)</span>
+            <input type="text" name="universeId" placeholder="1234567890" />
+          </label>
+          <label class="field">
+            <span>ROOT PLACE ID (OPTIONAL)</span>
+            <input type="text" name="rootPlaceId" placeholder="9876543210" />
+          </label>
+          <label class="field">
+            <span>EARNED ROBUX</span>
+            <input type="number" name="earnedRobux" min="0" value="0" />
+          </label>
+          <label class="field">
+            <span>TOTAL VISITS</span>
+            <input type="number" name="visits" min="0" value="0" />
+          </label>
+          <label class="field">
+            <span>CURRENT CCU</span>
+            <input type="number" name="playing" min="0" value="0" />
+          </label>
+          <label class="field">
+            <span>MONTHLY REV (USD)</span>
+            <input type="number" name="monthlyRevenueUsd" min="0" step="0.01" value="0" />
+          </label>
+          <label class="field span-2">
+            <span>THUMBNAIL URL (OPTIONAL)</span>
+            <input type="url" name="thumbnailUrl" placeholder="https://..." />
+          </label>
+          <label class="field span-2">
+            <span>SHORT DESCRIPTION</span>
+            <textarea name="description" rows="2" placeholder="Describe your game..."></textarea>
+          </label>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-outline" data-close-modal="add-game-modal">CANCEL</button>
+          <button type="submit" class="btn-primary">CREATE GAME</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- SETTINGS, API PROXY & BACKUP MODAL -->
+  <div id="settings-modal" class="modal-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="settings-title">LIVE API SYNC &amp; DATA PERSISTENCE</h3>
+        <button type="button" class="icon-close-btn" data-close-modal="settings-modal" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="settings-form" class="form-grid">
+          <div class="form-section-title span-2">ROBLOX LIVE STATS (NO SECRETS REQUIRED)</div>
+          <label class="field span-2">
+            <span>ROBLOX USER ID</span>
+            <input type="text" name="userId" placeholder="e.g. 123456789" />
+            <small class="field-hint">Public numeric ID from roblox.com/users/&lt;ID&gt;/profile. Never enter cookies or API keys.</small>
+          </label>
+          <label class="field span-2">
+            <span>CORS PROXY BASE URL (OPTIONAL)</span>
+            <input type="url" name="proxyBaseUrl" placeholder="https://your-worker.workers.dev  OR  https://roproxy.com" />
+            <small class="field-hint">
+              Leave blank for offline/manual mode. Supports either a Cloudflare Worker URL (routing <code>/games/*</code> &amp; <code>/thumbnails/*</code>) or <code>https://roproxy.com</code>.
+            </small>
+          </label>
+          <div class="span-2 settings-btn-row">
+            <button type="submit" class="btn-primary">SAVE SYNC CONFIG</button>
+            <button type="button" id="settings-refresh-btn" class="btn-outline">SYNC NOW</button>
+          </div>
+        </form>
+
+        <div class="form-section-title" style="margin-top: 22px;">CROSS-DEVICE BACKUP &amp; REPO SYNC</div>
+        <p class="field-hint" style="margin-bottom: 12px;">
+          GitHub Pages is static. Export or copy your updated <code>games.json</code> and commit it to your repo to sync across devices, or keep private earnings solely in browser localStorage.
+        </p>
+        <div class="backup-grid">
+          <button type="button" id="export-json-btn" class="btn-outline">EXPORT JSON</button>
+          <button type="button" id="copy-json-btn" class="btn-outline">COPY GAMES.JSON</button>
+          <label class="btn-outline file-upload-btn">
+            <span>IMPORT JSON</span>
+            <input type="file" id="import-json-input" accept="application/json,.json" hidden />
+          </label>
+          <button type="button" id="reset-defaults-btn" class="btn-danger">RESET TO DEFAULTS</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="shaders.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
