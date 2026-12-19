@@ -14,10 +14,6 @@
     }
   `;
 
-  /* ------------------------------------------------------------------------
-     SHADER A: CHROMATIC PRISM FLUID
-     Multi-pass curl/domain-warped liquid caustics + RGB dispersion + wake
-     ------------------------------------------------------------------------ */
   const PRISM_FRAGMENT_SHADER = `
     precision highp float;
 
@@ -60,7 +56,6 @@
       return v;
     }
 
-    // 3-stage liquid advection (IQ fluid warping)
     vec2 fluidFlow(vec2 p, float t) {
       vec2 q = vec2(
         fbm(p * 1.15 + vec2(t * 0.22, -t * 0.17)),
@@ -72,7 +67,6 @@
         fbm(p * 1.65 + 2.4 * q + vec2(8.3 - t * 0.27, 2.8 + t * 0.29))
       );
 
-      // Rotational eddy curl
       vec2 swirled = rot2((q.x - q.y) * 1.35 + sin(t * 0.35) * 0.4) * (p + 0.65 * r);
       return swirled + 0.42 * (r - 0.5);
     }
@@ -92,16 +86,13 @@
       vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
       vec2 m = (u_mouse - 0.5) * vec2(aspect, 1.0);
 
-      // Interactive fluid swirl wake around the cursor
       vec2 toMouse = p - m;
       float mDist = length(toMouse);
       float wake = exp(-mDist * 3.0);
-      // Tangential vortex + velocity drag
       vec2 perp = vec2(-toMouse.y, toMouse.x);
       p += perp * wake * 0.32;
       p -= u_mouseVel * wake * 1.35;
 
-      // Flowing fluted/reeded glass refraction on the right side
       float fluteMask = smoothstep(0.55, 0.98, uv.x);
       float flutePhase = uv.x * 110.0 + sin(uv.y * 3.8 - u_time * 0.9) * 2.4;
       vec2 refractedP = p;
@@ -109,11 +100,8 @@
       refractedP.y += fluteMask * cos(flutePhase) * 0.016;
 
       float t = u_time * 0.85;
-
-      // Rotating chromatic dispersion vector for iridescent RGB separation
       vec2 dispDir = rot2(t * 0.25) * vec2(0.036 + fluteMask * 0.032, 0.022);
 
-      // Cool electric blue / cyan liquid current
       vec2 coolPos = refractedP * 0.95 + vec2(0.18, -0.14);
       float cR = liquidCaustic(coolPos + dispDir * 1.35, t);
       float cG = liquidCaustic(coolPos, t);
@@ -128,7 +116,6 @@
         cB * 1.60 + pow(cR, 1.8) * 0.35
       ) * (0.28 + coolEnv * 1.25);
 
-      // Warm amber / fiery orange liquid current on right edge
       vec2 warmPos = refractedP * 0.88 - vec2(0.52, 0.04);
       float wR = liquidCaustic(warmPos + dispDir * 1.65, t * 0.92 + 3.1);
       float wG = liquidCaustic(warmPos + dispDir * 0.25, t * 0.92 + 3.1);
@@ -143,15 +130,12 @@
         wB * 0.22 + pow(wG, 2.8) * 0.35 + fluteGlow * 0.08
       ) * warmEnv * 1.35;
 
-      // Blend onto pitch black
       vec3 col = coolCol + warmCol;
       col = 1.0 - exp(-col * 1.25);
 
-      // Keep center pocket dark enough so goal ring & UI pop cleanly
       float centerMask = smoothstep(0.14, 0.52, length((uv - vec2(0.5, 0.48)) * vec2(1.12, 1.0)));
       col *= mix(0.20, 1.0, centerMask);
 
-      // Micro film grain
       float grain = (hash(gl_FragCoord.xy + fract(u_time) * 100.0) - 0.5) * 0.025;
       col = max(col + grain, 0.0);
 
@@ -159,9 +143,6 @@
     }
   `;
 
-  /* ------------------------------------------------------------------------
-     SHADER B: DITHERED MATRIX ECLIPSE (FLUID EMERALD PLASMA)
-     ------------------------------------------------------------------------ */
   const ECLIPSE_FRAGMENT_SHADER = `
     precision highp float;
 
@@ -225,7 +206,6 @@
       vec2 p = (uv - 0.5) * 2.0;
       p.x *= u_resolution.x / max(u_resolution.y, 1.0);
 
-      // Subtle CRT horizontal glitch streak
       float rowId = floor(gl_FragCoord.y / 4.0);
       float jitterTrig = step(0.968, hash(vec2(rowId, floor(u_time * 10.0))));
       p.x += jitterTrig * (hash(vec2(rowId, u_time)) - 0.5) * 0.05;
@@ -237,14 +217,12 @@
       float swirlSpeed = 0.78 + prog * 0.75;
       float ringRadius = 0.61;
 
-      // Clockwise progress arc starting at 12 o'clock
       float clockAngle = fract((1.5707963 - angle) / 6.2831853);
       float isInProgressArc = smoothstep(prog + 0.03, prog - 0.015, clockAngle);
       float tipDelta = abs(clockAngle - prog);
       tipDelta = min(tipDelta, 1.0 - tipDelta);
       float tipSpark = exp(-tipDelta * 24.0) * step(0.01, prog);
 
-      // Two-layer fluid plasma swirl around the ring
       float spiralA = angle + 2.4 / (r + 0.15) - u_time * swirlSpeed;
       vec2 flowUV = vec2(cos(spiralA), sin(spiralA)) * (r * 2.6);
       float n1 = fbm(flowUV + vec2(u_time * 0.32, -u_time * 0.24));
@@ -252,7 +230,6 @@
       float arms = 0.5 + 0.5 * sin(angle * 3.0 + 5.2 * r - u_time * (swirlSpeed * 1.6) + n2 * 4.2);
       arms = pow(arms, 1.45);
 
-      // Slightly breathing fluid ring SDF
       float fluidWobble = (n2 - 0.5) * 0.022;
       float ringDist = abs(r - (ringRadius + fluidWobble));
       float coreRing = exp(-ringDist * 24.0);
@@ -291,9 +268,6 @@
     }
   `;
 
-  /* ------------------------------------------------------------------------
-     WebGL Quad Runner
-     ------------------------------------------------------------------------ */
   class ShaderCanvas {
     constructor(canvas, fragmentSource, options = {}) {
       this.canvas = canvas;
@@ -420,9 +394,6 @@
     }
   }
 
-  /* ------------------------------------------------------------------------
-     Unified Shader Engine Controller
-     ------------------------------------------------------------------------ */
   class ShaderEngine {
     constructor() {
       this.prismCanvas = document.getElementById('prism-canvas');
@@ -543,7 +514,6 @@
     drawFrame(timeSec) {
       this.mouseSmooth.x += (this.mouseTarget.x - this.mouseSmooth.x) * 0.07;
       this.mouseSmooth.y += (this.mouseTarget.y - this.mouseSmooth.y) * 0.07;
-      // Fluid viscosity damping on cursor wake
       this.mouseVel.x *= 0.92;
       this.mouseVel.y *= 0.92;
       this.progressSmooth += (this.progressTarget - this.progressSmooth) * 0.08;
