@@ -1,5 +1,5 @@
 /* ==========================================================================
-   DEVEX.OS — Pitch-Black Optical Shader & Industrial Dashboard Stylesheet
+   DEVEX.OS — Deep Space Starfield & Realistic Black Hole Stylesheet
    ========================================================================== */
 
 :root {
@@ -74,9 +74,9 @@ body {
   z-index: 0;
   opacity: 0;
   background:
-    radial-gradient(ellipse 55% 45% at 32% 28%, rgba(30, 145, 255, 0.34), transparent 65%),
-    radial-gradient(ellipse 45% 55% at 82% 45%, rgba(255, 98, 26, 0.44), transparent 68%),
-    radial-gradient(ellipse 35% 35% at 48% 60%, rgba(26, 255, 149, 0.14), transparent 60%),
+    radial-gradient(ellipse 65% 55% at 50% 42%, rgba(255, 165, 90, 0.14), transparent 65%),
+    radial-gradient(circle at 22% 28%, rgba(160, 195, 255, 0.08), transparent 45%),
+    radial-gradient(circle at 78% 68%, rgba(255, 210, 145, 0.08), transparent 45%),
     #030303;
   transition: opacity 0.45s var(--ease-sharp);
 }
@@ -93,8 +93,7 @@ body.webgl-fallback .prism-fallback {
 
 .vignette-overlay {
   z-index: 1;
-  background:
-    linear-gradient(180deg, rgba(3, 3, 3, 0.45) 0%, rgba(3, 3, 3, 0.08) 38%, rgba(3, 3, 3, 0.88) 88%, #030303 100%);
+  background: radial-gradient(circle at 50% 42%, transparent 45%, rgba(0, 0, 0, 0.55) 100%);
 }
 
 main,
@@ -335,7 +334,7 @@ main,
   color: var(--text-primary);
 }
 
-/* ---------- Hero Section & Dithered Matrix Eclipse ---------- */
+/* ---------- Hero Section & Realistic Black Hole Stage ---------- */
 
 .hero-section {
   min-height: calc(100vh - 57px);
@@ -396,7 +395,7 @@ main,
   color: var(--accent-orange);
 }
 
-/* Eclipse Stage */
+/* Black Hole Stage */
 .eclipse-stage {
   position: relative;
   width: min(90vw, 520px);
@@ -420,8 +419,13 @@ main,
 .eclipse-fallback {
   opacity: 0;
   border-radius: 50%;
-  background:
-    radial-gradient(circle at center, #020504 0% 54%, rgba(26, 255, 149, 0.85) 55.5%, rgba(0, 168, 98, 0.25) 64%, transparent 74%);
+  background: radial-gradient(
+    circle at center,
+    #000000 0% 54%,
+    rgba(255, 240, 215, 0.92) 55.5%,
+    rgba(255, 130, 50, 0.45) 60%,
+    transparent 74%
+  );
 }
 
 body[data-shader-mode='PRISM'] #eclipse-canvas {
