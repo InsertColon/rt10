@@ -1,6 +1,6 @@
 /* ==========================================================================
    app.js — Roblox Developer Goal & Portfolio Analytics Dashboard
-   Zero-backend static app · localStorage persistence · CORS proxy live sync
+   Live 60s auto-polling · Quick-Add by Place/Universe ID · localStorage sync
    ========================================================================== */
 
 (function () {
@@ -8,9 +8,9 @@
 
   const STORAGE_KEY = 'devex_portfolio_state_v1';
   const API_CACHE_KEY = 'devex_roblox_api_cache_v1';
-  const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+  const CACHE_TTL_MS = 15 * 60 * 1000;
+  const LIVE_POLL_SECONDS = 60;
 
-  // Embedded fallback if games.json cannot be fetched (e.g., opened via file://)
   const FALLBACK_DATA = {
     config: {
       userId: 'YOUR_ROBLOX_USER_ID',
@@ -156,6 +156,10 @@
   let shaderEngine = null;
   let activeGameId = null;
   let isDrawerEditing = false;
+  let lastFetchedMeta = null;
+
+  let pollCountdown = LIVE_POLL_SECONDS;
+  let pollTimerId = null;
 
   const filters = {
     search: '',
@@ -223,7 +227,6 @@
     return state.games.reduce((sum, g) => sum + (Number(g.earnedRobux) || 0), 0);
   }
 
-  // Deterministic procedural SVG cover when a game has no thumbnailUrl yet
   function buildProceduralThumb(game) {
     let hash = 0;
     const seed = String(game.name || game.id || 'roblox');
@@ -330,19 +333,21 @@
   }
 
   /* ------------------------------------------------------------------------
-     Roblox Live API Sync via Optional CORS Proxy (15-min TTL Cache)
+     Roblox Live API Sync via CORS Proxy + 60s Live Auto-Polling
      ------------------------------------------------------------------------ */
   function buildProxyUrl(proxyBase, domainType, path) {
     const base = (proxyBase || '').trim().replace(/\/+$/, '');
     if (!base) return null;
 
-    // Support roproxy.com shorthand or explicit subdomain
     if (base.includes('roproxy.com')) {
-      const host = domainType === 'games' ? 'https://games.roproxy.com' : 'https://thumbnails.roproxy.com';
-      return host + path;
+      const hostMap = {
+        games: 'https://games.roproxy.com',
+        thumbnails: 'https://thumbnails.roproxy.com',
+        apis: 'https://apis.roproxy.com'
+      };
+      return (hostMap[domainType] || hostMap.games) + path;
     }
 
-    // Support Cloudflare Worker routing: {workerBase}/games/... and {workerBase}/thumbnails/...
     return `${base}/${domainType}${path}`;
   }
 
@@ -359,20 +364,19 @@
     return res.json();
   }
 
-  async function syncLiveRobloxStats(force = false) {
+  async function syncLiveRobloxStats(force = false, quiet = false) {
     const userId = (state.config.userId || '').trim();
     const proxyBase = (state.config.proxyBaseUrl || '').trim();
     const statusLabel = document.getElementById('sync-status-label');
 
     if (!proxyBase) {
       statusLabel.textContent = 'LOCAL PORTFOLIO (PROXY OFF)';
-      if (force) {
+      if (force && !quiet) {
         showToast('CONFIGURE A CORS PROXY IN SETTINGS FOR LIVE ROBLOX SYNC', 'warn');
       }
       return;
     }
 
-    // Check 15-min TTL cache unless forced
     if (!force) {
       try {
         const cached = JSON.parse(localStorage.getItem(API_CACHE_KEY) || 'null');
@@ -411,7 +415,7 @@
 
       if (allUniverseIds.length === 0) {
         statusLabel.textContent = 'NO PUBLIC UNIVERSE IDS';
-        if (force) showToast('ADD A NUMERIC ROBLOX USER ID OR UNIVERSE ID FIRST', 'warn');
+        if (force && !quiet) showToast('ADD A NUMERIC ROBLOX USER ID OR UNIVERSE ID FIRST', 'warn');
         return;
       }
 
@@ -451,15 +455,28 @@
       applyLivePayload(payload);
       saveState();
       renderAll();
-      statusLabel.textContent = 'LIVE SYNCED // ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      if (force) showToast(`SYNCED ${payload.stats.length} ROBLOX GAMES`);
+
+      if (activeGameId && !isDrawerEditing) {
+        const active = state.games.find((g) => g.id === activeGameId);
+        if (active) renderDrawerContent(active);
+      }
+
+      pollCountdown = LIVE_POLL_SECONDS;
+      statusLabel.textContent =
+        'LIVE SYNCED // ' +
+        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) +
+        ` · NEXT ${pollCountdown}S`;
+
+      if (force && !quiet) {
+        showToast(`SYNCED ${payload.stats.length} ROBLOX GAMES`);
+      }
     } catch (err) {
       if (err && err.code === 429) {
         statusLabel.textContent = 'RATE LIMITED (429) — FALLBACK';
-        showToast('ROBLOX API RATE LIMITED (HTTP 429) — USING CACHED/LOCAL DATA', 'warn');
+        if (!quiet) showToast('ROBLOX API RATE LIMITED (HTTP 429) — USING CACHED/LOCAL DATA', 'warn');
       } else {
         statusLabel.textContent = 'OFFLINE FALLBACK';
-        if (force) {
+        if (force && !quiet) {
           showToast('LIVE PROXY UNREACHABLE — FALLING BACK TO LOCAL DATA', 'warn');
         }
       }
@@ -523,6 +540,27 @@
     });
   }
 
+  function startLivePolling() {
+    if (pollTimerId) clearInterval(pollTimerId);
+    pollCountdown = LIVE_POLL_SECONDS;
+
+    pollTimerId = setInterval(() => {
+      if (document.hidden || !state.config.proxyBaseUrl) return;
+
+      pollCountdown -= 1;
+      const statusLabel = document.getElementById('sync-status-label');
+      if (statusLabel && statusLabel.textContent.startsWith('LIVE SYNCED')) {
+        const base = statusLabel.textContent.split('·')[0].trim();
+        statusLabel.textContent = `${base} · NEXT ${pollCountdown}S`;
+      }
+
+      if (pollCountdown <= 0) {
+        pollCountdown = LIVE_POLL_SECONDS;
+        syncLiveRobloxStats(true, true);
+      }
+    }, 1000);
+  }
+
   /* ------------------------------------------------------------------------
      Render Hero Goal & KPI Strip
      ------------------------------------------------------------------------ */
@@ -542,7 +580,6 @@
     const remainingUsd = Math.max(0, targetUsd - earnedUsd);
     const remainingRobux = Math.max(0, targetRobux - earnedRobux);
 
-    // Update Eclipse Shader Uniform
     if (shaderEngine) {
       shaderEngine.setProgress(progress);
     }
@@ -563,7 +600,6 @@
 
     document.getElementById('hero-pct-display').textContent = `${pct.toFixed(1)}%`;
 
-    // Deadline & Required Pace
     const paceEl = document.getElementById('hero-pace-display');
     if (goal.deadline) {
       const now = new Date();
@@ -585,11 +621,9 @@
     const modeTag = goal.useManualOverride ? 'MANUAL OVERRIDE' : 'AUTO-SUM';
     document.getElementById('hero-rate-badge').textContent = `DEVEX ${sym}${rate.toFixed(4)} / R$ · ${modeTag}`;
 
-    // Unit toggle buttons
     document.getElementById('unit-usd-btn').classList.toggle('active', unit === 'USD');
     document.getElementById('unit-robux-btn').classList.toggle('active', unit === 'ROBUX');
 
-    // KPI Strip
     const totalVisits = state.games.reduce((s, g) => s + (Number(g.visits) || 0), 0);
     const totalCcu = state.games.reduce((s, g) => s + (Number(g.playing) || 0), 0);
     const totalFavs = state.games.reduce((s, g) => s + (Number(g.favorites) || 0), 0);
@@ -818,9 +852,6 @@
     }
   }
 
-  /* ------------------------------------------------------------------------
-     Interactive Crisp SVG Dual-Line History Chart
-     ------------------------------------------------------------------------ */
   function renderHistoryChart(game) {
     const container = document.getElementById('drawer-chart-container');
     const tooltip = document.getElementById('chart-tooltip');
@@ -919,9 +950,6 @@
     });
   }
 
-  /* ------------------------------------------------------------------------
-     Drawer Edit Form & History Row Editor
-     ------------------------------------------------------------------------ */
   function populateEditForm(game) {
     const form = document.getElementById('drawer-edit-form');
     form.elements.name.value = game.name || '';
@@ -1084,7 +1112,6 @@
      Event Wiring
      ------------------------------------------------------------------------ */
   function bindUIEvents() {
-    // Shader switcher
     document.querySelectorAll('.shader-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const mode = btn.dataset.mode;
@@ -1094,7 +1121,6 @@
       });
     });
 
-    // Unit toggle USD / ROBUX
     document.querySelectorAll('.unit-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.config.displayUnit = btn.dataset.unit;
@@ -1103,34 +1129,32 @@
       });
     });
 
-    // Goal edit triggers
     ['goal-title-btn', 'goal-amount-btn', 'hero-target-btn', 'edit-goal-btn'].forEach((id) => {
       document.getElementById(id).addEventListener('click', openGoalModal);
     });
 
-    // Add game triggers
     ['add-game-btn', 'empty-add-game-btn'].forEach((id) => {
       document.getElementById(id).addEventListener('click', () => {
+        lastFetchedMeta = null;
         document.getElementById('add-game-form').reset();
         openModal('add-game-modal');
       });
     });
 
-    // Settings / Refresh / Export
     document.getElementById('open-settings-btn').addEventListener('click', openSettingsModal);
-    document.getElementById('refresh-live-btn').addEventListener('click', () => syncLiveRobloxStats(true));
+    document.getElementById('refresh-live-btn').addEventListener('click', () => syncLiveRobloxStats(true, false));
     document.getElementById('settings-refresh-btn').addEventListener('click', () => {
       const form = document.getElementById('settings-form');
       state.config.userId = form.elements.userId.value.trim();
       state.config.proxyBaseUrl = form.elements.proxyBaseUrl.value.trim();
       saveState();
-      syncLiveRobloxStats(true);
+      syncLiveRobloxStats(true, false);
+      if (state.config.proxyBaseUrl) startLivePolling();
     });
     document.getElementById('quick-export-btn').addEventListener('click', exportJsonFile);
     document.getElementById('export-json-btn').addEventListener('click', exportJsonFile);
     document.getElementById('copy-json-btn').addEventListener('click', copyJsonToClipboard);
 
-    // Import JSON
     document.getElementById('import-json-input').addEventListener('change', (e) => {
       const file = e.target.files[0];
       if (!file) return;
@@ -1146,6 +1170,7 @@
           applyShaderModeUI(state.config.shaderMode);
           renderAll();
           closeAllModals();
+          if (state.config.proxyBaseUrl) startLivePolling();
           showToast(`IMPORTED ${state.games.length} GAMES FROM JSON`);
         } catch (_) {
           showToast('INVALID GAMES.JSON FILE', 'warn');
@@ -1155,7 +1180,6 @@
       e.target.value = '';
     });
 
-    // Reset to repo defaults
     document.getElementById('reset-defaults-btn').addEventListener('click', () => {
       if (!confirm('Reset all local edits back to repo games.json defaults?')) return;
       localStorage.removeItem(STORAGE_KEY);
@@ -1167,7 +1191,6 @@
       showToast('RESET TO REPO DEFAULTS');
     });
 
-    // Search, Filter, Sort
     document.getElementById('game-search-input').addEventListener('input', (e) => {
       filters.search = e.target.value;
       renderGamesGrid();
@@ -1187,7 +1210,6 @@
       renderGamesGrid();
     });
 
-    // Card click delegation
     document.getElementById('games-grid').addEventListener('click', (e) => {
       const card = e.target.closest('.game-card');
       if (card) openGameDrawer(card.dataset.gameId, false);
@@ -1202,7 +1224,6 @@
       }
     });
 
-    // Drawer controls
     document.getElementById('drawer-close-btn').addEventListener('click', closeGameDrawer);
     document.getElementById('drawer-backdrop').addEventListener('click', () => {
       closeAllModals();
@@ -1236,12 +1257,10 @@
       showToast('GAME DELETED', 'warn');
     });
 
-    // Modal close buttons
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
       btn.addEventListener('click', closeAllModals);
     });
 
-    // Escape key closes drawer/modals
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         closeAllModals();
@@ -1249,7 +1268,109 @@
       }
     });
 
-    // Goal Form
+    // Quick-fetch Roblox game by Place ID, Universe ID, or URL
+    const fetchIdBtn = document.getElementById('quick-fetch-id-btn');
+    if (fetchIdBtn) {
+      fetchIdBtn.addEventListener('click', async () => {
+        const raw = document.getElementById('quick-add-id-input').value.trim();
+        const proxyBase = (state.config.proxyBaseUrl || '').trim();
+        if (!raw) {
+          showToast('PASTE A PLACE ID, UNIVERSE ID, OR ROBLOX URL', 'warn');
+          return;
+        }
+        if (!proxyBase) {
+          showToast('SET A CORS PROXY URL IN SETTINGS / SYNC FIRST', 'warn');
+          return;
+        }
+
+        const urlMatch = raw.match(/\/games\/(\d+)/);
+        const id = urlMatch ? urlMatch[1] : (raw.match(/^\d+$/) ? raw : '');
+        if (!id) {
+          showToast('COULD NOT FIND A VALID NUMERIC ID', 'warn');
+          return;
+        }
+
+        fetchIdBtn.textContent = 'FETCHING...';
+        fetchIdBtn.disabled = true;
+
+        try {
+          let universeId = id;
+          try {
+            const uniRes = await fetchJsonSafe(
+              buildProxyUrl(proxyBase, 'apis', `/universes/v1/places/${id}/universe`)
+            );
+            if (uniRes && uniRes.universeId) {
+              universeId = String(uniRes.universeId);
+            }
+          } catch (_) {
+            // Fall through and try treating ID directly as a Universe ID
+          }
+
+          const [statsRes, votesRes, thumbsRes, iconsRes] = await Promise.all([
+            fetchJsonSafe(buildProxyUrl(proxyBase, 'games', `/v1/games?universeIds=${universeId}`)),
+            fetchJsonSafe(buildProxyUrl(proxyBase, 'games', `/v1/games/votes?universeIds=${universeId}`)),
+            fetchJsonSafe(
+              buildProxyUrl(
+                proxyBase,
+                'thumbnails',
+                `/v1/games/multiget/thumbnails?universeIds=${universeId}&countPerUniverse=1&defaults=true&size=768x432&format=Png&isCircular=false`
+              )
+            ),
+            fetchJsonSafe(
+              buildProxyUrl(
+                proxyBase,
+                'thumbnails',
+                `/v1/games/icons?universeIds=${universeId}&returnPolicy=PlaceHolder&size=512x512&format=Png&isCircular=false`
+              )
+            )
+          ]);
+
+          const game = statsRes.data && statsRes.data[0];
+          if (!game) {
+            showToast('GAME NOT FOUND — CHECK THE ID', 'warn');
+            return;
+          }
+
+          const vote = (votesRes.data && votesRes.data[0]) || {};
+          const thumb =
+            (thumbsRes.data &&
+              thumbsRes.data[0] &&
+              thumbsRes.data[0].thumbnails &&
+              thumbsRes.data[0].thumbnails[0] &&
+              thumbsRes.data[0].thumbnails[0].imageUrl) ||
+            (iconsRes.data && iconsRes.data[0] && iconsRes.data[0].imageUrl) ||
+            '';
+
+          lastFetchedMeta = {
+            favorites: Number(game.favoritedCount) || 0,
+            upVotes: Number(vote.upVotes) || 0,
+            downVotes: Number(vote.downVotes) || 0,
+            maxPlayers: Number(game.maxPlayers) || 12,
+            created: game.created ? game.created.slice(0, 10) : '',
+            updated: game.updated ? game.updated.slice(0, 10) : ''
+          };
+
+          const f = document.getElementById('add-game-form');
+          f.elements.name.value = game.name || '';
+          f.elements.universeId.value = String(game.id);
+          f.elements.rootPlaceId.value = String(game.rootPlaceId || id);
+          f.elements.genre.value = game.genre || 'All';
+          f.elements.visits.value = Number(game.visits) || 0;
+          f.elements.playing.value = Number(game.playing) || 0;
+          f.elements.description.value = game.description || '';
+          f.elements.thumbnailUrl.value = thumb;
+          f.elements.status.value = 'Live';
+
+          showToast(`LOADED "${(game.name || '').toUpperCase()}" — CLICK CREATE GAME`);
+        } catch (err) {
+          showToast('FAILED TO FETCH GAME STATS (CHECK PROXY)', 'warn');
+        } finally {
+          fetchIdBtn.textContent = 'FETCH ID';
+          fetchIdBtn.disabled = false;
+        }
+      });
+    }
+
     const goalForm = document.getElementById('goal-form');
     goalForm.elements.targetAmount.addEventListener('input', updateDevexHint);
     goalForm.elements.devexRate.addEventListener('input', updateDevexHint);
@@ -1280,11 +1401,11 @@
       showToast('GOAL & DEVEX SETTINGS SAVED');
     });
 
-    // Add Game Form
     document.getElementById('add-game-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const f = e.target;
       const today = new Date().toISOString().slice(0, 10);
+      const meta = lastFetchedMeta || {};
       const newGame = {
         id: 'game-' + Date.now(),
         universeId: f.elements.universeId.value.trim(),
@@ -1294,14 +1415,14 @@
         status: f.elements.status.value,
         description: f.elements.description.value.trim(),
         thumbnailUrl: f.elements.thumbnailUrl.value.trim(),
-        created: today,
-        updated: today,
+        created: meta.created || today,
+        updated: meta.updated || today,
         playing: Math.max(0, Number(f.elements.playing.value) || 0),
         visits: Math.max(0, Number(f.elements.visits.value) || 0),
-        favorites: 0,
-        upVotes: 0,
-        downVotes: 0,
-        maxPlayers: 12,
+        favorites: meta.favorites || 0,
+        upVotes: meta.upVotes || 0,
+        downVotes: meta.downVotes || 0,
+        maxPlayers: meta.maxPlayers || 12,
         earnedRobux: Math.max(0, Number(f.elements.earnedRobux.value) || 0),
         monthlyRevenueUsd: Math.max(0, Number(f.elements.monthlyRevenueUsd.value) || 0),
         notes: '',
@@ -1313,6 +1434,7 @@
           }
         ]
       };
+      lastFetchedMeta = null;
       state.games.unshift(newGame);
       saveState();
       renderAll();
@@ -1320,7 +1442,6 @@
       showToast(`ADDED "${newGame.name.toUpperCase()}"`);
     });
 
-    // Settings Form
     document.getElementById('settings-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const f = e.target;
@@ -1330,7 +1451,8 @@
       closeAllModals();
       showToast('SYNC CONFIG SAVED');
       if (state.config.proxyBaseUrl) {
-        syncLiveRobloxStats(true);
+        syncLiveRobloxStats(true, false);
+        startLivePolling();
       }
     });
   }
@@ -1360,9 +1482,9 @@
     applyShaderModeUI(state.config.shaderMode);
     renderAll();
 
-    // Non-blocking background sync if user configured a proxy
     if (state.config.proxyBaseUrl) {
-      syncLiveRobloxStats(false);
+      await syncLiveRobloxStats(true, true);
+      startLivePolling();
     }
   }
 
