@@ -1,8 +1,7 @@
 /* ==========================================================================
-   shaders.js — Native WebGL GLSL Fragment Shader Engine
-   1. Chromatic Prism Flow (Hero Full-Viewport Backdrop)
-   2. Dithered Matrix Eclipse (Data-Reactive Goal Ring)
-   Zero dependencies · WebGL2/WebGL1 compatible · DPR capped at 1.5
+   shaders.js — Fluid WebGL GLSL Fragment Shader Engine
+   1. Chromatic Prism Fluid (3-stage domain-warped liquid + cursor wake)
+   2. Dithered Matrix Eclipse (Swirling emerald plasma vortex + 4x4 Bayer)
    ========================================================================== */
 
 (function (global) {
@@ -16,8 +15,8 @@
   `;
 
   /* ------------------------------------------------------------------------
-     SHADER A: CHROMATIC PRISM FLOW
-     Domain-warped liquid caustics + spectral RGB dispersion + fluted glass
+     SHADER A: CHROMATIC PRISM FLUID
+     Multi-pass curl/domain-warped liquid caustics + RGB dispersion + wake
      ------------------------------------------------------------------------ */
   const PRISM_FRAGMENT_SHADER = `
     precision highp float;
@@ -25,6 +24,7 @@
     uniform vec2 u_resolution;
     uniform float u_time;
     uniform vec2 u_mouse;
+    uniform vec2 u_mouseVel;
 
     float hash(vec2 p) {
       p = fract(p * vec2(123.34, 456.21));
@@ -43,117 +43,116 @@
       return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
     }
 
+    mat2 rot2(float a) {
+      float s = sin(a), c = cos(a);
+      return mat2(c, -s, s, c);
+    }
+
     float fbm(vec2 p) {
       float v = 0.0;
-      float amp = 0.5;
+      float amp = 0.52;
       mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
       for (int i = 0; i < 4; i++) {
         v += amp * noise(p);
-        p = rot * p * 2.04 + vec2(1.7, 9.2);
+        p = rot * p * 2.02 + vec2(1.7, 9.2);
         amp *= 0.5;
       }
       return v;
     }
 
-    vec2 domainWarp(vec2 p, float t, vec2 m) {
+    // 3-stage liquid advection (IQ fluid warping)
+    vec2 fluidFlow(vec2 p, float t) {
       vec2 q = vec2(
-        sin(p.y * 2.1 + t * 0.42) + cos(p.x * 1.4 - t * 0.31),
-        cos(p.x * 2.0 - t * 0.36) - sin(p.y * 1.5 + t * 0.28)
+        fbm(p * 1.15 + vec2(t * 0.22, -t * 0.17)),
+        fbm(p * 1.15 + vec2(5.2 - t * 0.19, 1.3 + t * 0.24))
       );
-      float n = fbm(p * 1.35 + q * 0.45 + vec2(t * 0.08, -t * 0.06));
+
       vec2 r = vec2(
-        sin(p.y * 3.1 + n * 4.2 + t * 0.35 + m.x * 0.8),
-        cos(p.x * 2.7 - n * 3.9 - t * 0.29 + m.y * 0.8)
+        fbm(p * 1.65 + 2.4 * q + vec2(1.7 + t * 0.31, 9.2 - t * 0.21)),
+        fbm(p * 1.65 + 2.4 * q + vec2(8.3 - t * 0.27, 2.8 + t * 0.29))
       );
-      return p + 0.38 * q + 0.28 * r;
+
+      // Rotational eddy curl
+      vec2 swirled = rot2((q.x - q.y) * 1.35 + sin(t * 0.35) * 0.4) * (p + 0.65 * r);
+      return swirled + 0.42 * (r - 0.5);
     }
 
-    float causticRibbon(vec2 p, float t, vec2 m) {
-      vec2 w = domainWarp(p, t, m);
-      float wave1 = sin(w.x * 2.8 + sin(w.y * 2.2 - t * 0.3) * 1.6);
-      float wave2 = cos(w.y * 2.4 - cos(w.x * 1.9 + t * 0.25) * 1.4);
-      float ridge = 1.0 - abs(wave1 * 0.65 + wave2 * 0.35);
-      return pow(clamp(ridge, 0.0, 1.0), 4.2);
+    float liquidCaustic(vec2 p, float t) {
+      vec2 w = fluidFlow(p, t);
+      float s1 = sin(w.x * 3.2 + cos(w.y * 2.7 - t * 0.85) * 1.8);
+      float s2 = cos(w.y * 2.9 - sin(w.x * 2.4 + t * 0.72) * 1.6);
+      float ridge = 1.0 - abs(s1 * 0.58 + s2 * 0.42);
+      return pow(clamp(ridge, 0.0, 1.0), 3.4);
     }
 
     void main() {
       vec2 uv = gl_FragCoord.xy / u_resolution.xy;
       float aspect = u_resolution.x / max(u_resolution.y, 1.0);
 
-      // Centered aspect-corrected coordinates
       vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
       vec2 m = (u_mouse - 0.5) * vec2(aspect, 1.0);
 
-      // Smooth pointer lens pull
-      float mDist = length(p - m);
-      p += normalize(p - m + vec2(0.0001)) * exp(-mDist * 2.6) * 0.09;
+      // Interactive fluid swirl wake around the cursor
+      vec2 toMouse = p - m;
+      float mDist = length(toMouse);
+      float wake = exp(-mDist * 3.0);
+      // Tangential vortex + velocity drag
+      vec2 perp = vec2(-toMouse.y, toMouse.x);
+      p += perp * wake * 0.32;
+      p -= u_mouseVel * wake * 1.35;
 
-      // Fluted / reeded optical glass refraction along the right edge
-      float fluteMask = smoothstep(0.56, 0.98, uv.x);
-      float fluteWave = sin(uv.x * 145.0 + sin(uv.y * 4.5 + u_time * 0.35) * 1.2);
+      // Flowing fluted/reeded glass refraction on the right side
+      float fluteMask = smoothstep(0.55, 0.98, uv.x);
+      float flutePhase = uv.x * 110.0 + sin(uv.y * 3.8 - u_time * 0.9) * 2.4;
       vec2 refractedP = p;
-      refractedP.x += fluteMask * fluteWave * 0.042;
-      refractedP.y += fluteMask * cos(uv.x * 145.0) * 0.012;
+      refractedP.x += fluteMask * sin(flutePhase) * 0.038;
+      refractedP.y += fluteMask * cos(flutePhase) * 0.016;
 
-      float t = u_time * 0.55;
+      float t = u_time * 0.85;
 
-      // Chromatic dispersion vector (different UV shift per R/G/B channel)
-      vec2 dispDir = normalize(vec2(0.75, 0.45) + 0.35 * vec2(sin(t * 0.4), cos(t * 0.3)));
-      float dispStrength = 0.032 + fluteMask * 0.045;
+      // Rotating chromatic dispersion vector for iridescent RGB separation
+      vec2 dispDir = rot2(t * 0.25) * vec2(0.036 + fluteMask * 0.032, 0.022);
 
-      // Upper-left / center cool electric blue-cyan caustic arc
-      vec2 coolPos = refractedP * 1.12 + vec2(0.24, -0.24);
-      float cR = causticRibbon(coolPos + dispDir * dispStrength * 1.25, t, m);
-      float cG = causticRibbon(coolPos, t, m);
-      float cB = causticRibbon(coolPos - dispDir * dispStrength * 1.35, t, m);
+      // Cool electric blue / cyan liquid current
+      vec2 coolPos = refractedP * 0.95 + vec2(0.18, -0.14);
+      float cR = liquidCaustic(coolPos + dispDir * 1.35, t);
+      float cG = liquidCaustic(coolPos, t);
+      float cB = liquidCaustic(coolPos - dispDir * 1.45, t);
 
-      float coolEnvelope = exp(-length((uv - vec2(0.42, 0.72)) * vec2(1.4, 1.5)) * 1.45);
-      coolEnvelope += 0.45 * exp(-length((uv - vec2(0.22, 0.16)) * vec2(2.2, 2.0)) * 1.9);
+      float coolEnv = exp(-length((uv - vec2(0.36 + sin(t * 0.3) * 0.08, 0.62 + cos(t * 0.25) * 0.08)) * vec2(1.25, 1.3)) * 1.15);
+      coolEnv += 0.45 * exp(-length((uv - vec2(0.18, 0.18)) * vec2(1.8, 1.8)) * 1.5);
 
       vec3 coolCol = vec3(
-        cR * 0.58 + pow(cG, 2.6) * 0.72,
-        cG * 0.94 + pow(cB, 2.2) * 0.42,
-        cB * 1.55 + pow(cR, 2.0) * 0.35
-      ) * coolEnvelope * 1.35;
+        cR * 0.55 + pow(cG, 2.4) * 0.65,
+        cG * 0.96 + pow(cB, 2.0) * 0.48,
+        cB * 1.60 + pow(cR, 1.8) * 0.35
+      ) * (0.28 + coolEnv * 1.25);
 
-      // Right-side fiery orange/amber/gold-white optical prism sweep
-      vec2 warmPos = refractedP * 0.95 - vec2(0.62, 0.02);
-      float wR = causticRibbon(warmPos + dispDir * dispStrength * 1.6, t * 0.88 + 2.4, m);
-      float wG = causticRibbon(warmPos + dispDir * dispStrength * 0.3, t * 0.88 + 2.4, m);
-      float wB = causticRibbon(warmPos - dispDir * dispStrength * 1.2, t * 0.88 + 2.4, m);
+      // Warm amber / fiery orange liquid current on right edge
+      vec2 warmPos = refractedP * 0.88 - vec2(0.52, 0.04);
+      float wR = liquidCaustic(warmPos + dispDir * 1.65, t * 0.92 + 3.1);
+      float wG = liquidCaustic(warmPos + dispDir * 0.25, t * 0.92 + 3.1);
+      float wB = liquidCaustic(warmPos - dispDir * 1.25, t * 0.92 + 3.1);
 
-      float warmEnvelope = smoothstep(0.48, 0.98, uv.x) * (0.45 + 0.55 * sin(uv.y * 3.14159));
-      // Add vertical ribbed specular highlight inside fluted glass
-      float fluteHighlight = fluteMask * (0.5 + 0.5 * sin(uv.x * 145.0)) * 0.38;
+      float warmEnv = smoothstep(0.42, 0.96, uv.x) * (0.45 + 0.55 * sin(uv.y * 3.14159 + sin(t * 0.4) * 0.3));
+      float fluteGlow = fluteMask * (0.5 + 0.5 * sin(flutePhase)) * 0.28;
 
       vec3 warmCol = vec3(
-        (wR * 1.65 + fluteHighlight * 1.15),
-        (wG * 0.76 + pow(wR, 2.4) * 0.52 + fluteHighlight * 0.44),
-        (wB * 0.24 + pow(wG, 3.0) * 0.38 + fluteHighlight * 0.08)
-      ) * (0.35 + warmEnvelope * 1.45) * warmEnvelope;
+        wR * 1.65 + fluteGlow * 1.1,
+        wG * 0.78 + pow(wR, 2.2) * 0.5 + fluteGlow * 0.42,
+        wB * 0.22 + pow(wG, 2.8) * 0.35 + fluteGlow * 0.08
+      ) * warmEnv * 1.35;
 
-      // Subtle lower-left rainbow ring caustic (echoing bottom-left prism halo)
-      float loopDist = abs(length((uv - vec2(0.22, 0.14)) * vec2(aspect, 1.0)) - 0.16);
-      float loopR = exp(-abs(loopDist - 0.008) * 32.0);
-      float loopG = exp(-loopDist * 36.0);
-      float loopB = exp(-abs(loopDist + 0.008) * 32.0);
-      vec3 loopCol = vec3(loopR * 0.72, loopG * 0.58, loopB * 0.85) * 0.36;
+      // Blend onto pitch black
+      vec3 col = coolCol + warmCol;
+      col = 1.0 - exp(-col * 1.25);
 
-      // Combine onto pure pitch-black void
-      vec3 col = vec3(0.0);
-      col += coolCol;
-      col += warmCol;
-      col += loopCol;
+      // Keep center pocket dark enough so goal ring & UI pop cleanly
+      float centerMask = smoothstep(0.14, 0.52, length((uv - vec2(0.5, 0.48)) * vec2(1.12, 1.0)));
+      col *= mix(0.20, 1.0, centerMask);
 
-      // Filmic soft-clipping for white-hot specular cores without harsh banding
-      col = 1.0 - exp(-col * 1.35);
-
-      // Subtle dark center pocket so foreground hero typography stays razor-sharp
-      float centerDarken = smoothstep(0.14, 0.52, length((uv - vec2(0.5, 0.48)) * vec2(1.15, 1.0)));
-      col *= mix(0.22, 1.0, centerDarken);
-
-      // Procedural micro film grain
-      float grain = (hash(gl_FragCoord.xy + fract(u_time) * 100.0) - 0.5) * 0.028;
+      // Micro film grain
+      float grain = (hash(gl_FragCoord.xy + fract(u_time) * 100.0) - 0.5) * 0.025;
       col = max(col + grain, 0.0);
 
       gl_FragColor = vec4(col, 1.0);
@@ -161,9 +160,7 @@
   `;
 
   /* ------------------------------------------------------------------------
-     SHADER B: DITHERED MATRIX ECLIPSE
-     Opaque dark eclipse core + emerald polar spiral vortex + 4x4 Bayer dither
-     + intermittent CRT scanline jitter + u_progress reactive sweep
+     SHADER B: DITHERED MATRIX ECLIPSE (FLUID EMERALD PLASMA)
      ------------------------------------------------------------------------ */
   const ECLIPSE_FRAGMENT_SHADER = `
     precision highp float;
@@ -195,13 +192,12 @@
       mat2 m = mat2(0.8, 0.6, -0.6, 0.8);
       for (int i = 0; i < 4; i++) {
         v += amp * noise(p);
-        p = m * p * 2.05 + vec2(3.1, 1.7);
+        p = m * p * 2.04 + vec2(3.1, 1.7);
         amp *= 0.5;
       }
       return v;
     }
 
-    // WebGL1-safe 4x4 ordered Bayer threshold (0.0 .. 1.0)
     float bayer4x4(vec2 cell) {
       vec2 c = mod(floor(cell), 4.0);
       int x = int(c.x);
@@ -220,7 +216,6 @@
     }
 
     void main() {
-      // Pixel-matrix cell snapping for retro halftone matrix look
       float cellSize = 2.6;
       vec2 cellCoord = floor(gl_FragCoord.xy / cellSize);
       vec2 snappedFrag = (cellCoord + 0.5) * cellSize;
@@ -230,64 +225,54 @@
       vec2 p = (uv - 0.5) * 2.0;
       p.x *= u_resolution.x / max(u_resolution.y, 1.0);
 
-      // Subtle intermittent CRT horizontal scanline jitter
+      // Subtle CRT horizontal glitch streak
       float rowId = floor(gl_FragCoord.y / 4.0);
-      float jitterTrig = step(0.965, hash(vec2(rowId, floor(u_time * 9.0))));
-      p.x += jitterTrig * (hash(vec2(rowId, u_time)) - 0.5) * 0.055;
+      float jitterTrig = step(0.968, hash(vec2(rowId, floor(u_time * 10.0))));
+      p.x += jitterTrig * (hash(vec2(rowId, u_time)) - 0.5) * 0.05;
 
       float r = length(p);
       float angle = atan(p.y, p.x);
 
-      // Progress-reactive speed & energy
       float prog = clamp(u_progress, 0.0, 1.0);
-      float swirlSpeed = 0.42 + prog * 0.65;
+      float swirlSpeed = 0.78 + prog * 0.75;
       float ringRadius = 0.61;
 
-      // Clockwise progress angle starting at 12 o'clock (0.0 .. 1.0)
+      // Clockwise progress arc starting at 12 o'clock
       float clockAngle = fract((1.5707963 - angle) / 6.2831853);
       float isInProgressArc = smoothstep(prog + 0.03, prog - 0.015, clockAngle);
-      // Slight leading head spark at the active progress tip
       float tipDelta = abs(clockAngle - prog);
       tipDelta = min(tipDelta, 1.0 - tipDelta);
-      float tipSpark = exp(-tipDelta * 26.0) * step(0.01, prog);
+      float tipSpark = exp(-tipDelta * 24.0) * step(0.01, prog);
 
-      // Tangential spiral vortex tendrils in polar space
-      float spiralAngle = angle + 2.15 / (r + 0.14) - u_time * swirlSpeed;
-      vec2 spiralVec = vec2(cos(spiralAngle), sin(spiralAngle)) * (r * 2.75);
-      float vortexNoise = fbm(spiralVec + vec2(u_time * 0.18, -u_time * 0.14));
-      float arms = 0.5 + 0.5 * sin(angle * 4.0 + 4.8 * r - u_time * (swirlSpeed * 1.4) + vortexNoise * 3.2);
-      arms = pow(arms, 1.65);
+      // Two-layer fluid plasma swirl around the ring
+      float spiralA = angle + 2.4 / (r + 0.15) - u_time * swirlSpeed;
+      vec2 flowUV = vec2(cos(spiralA), sin(spiralA)) * (r * 2.6);
+      float n1 = fbm(flowUV + vec2(u_time * 0.32, -u_time * 0.24));
+      float n2 = fbm(flowUV * 1.45 + vec2(n1 * 2.2 - u_time * 0.28, n1 * 1.8 + u_time * 0.22));
+      float arms = 0.5 + 0.5 * sin(angle * 3.0 + 5.2 * r - u_time * (swirlSpeed * 1.6) + n2 * 4.2);
+      arms = pow(arms, 1.45);
 
-      // Primary sharp ring SDF
-      float ringDist = abs(r - ringRadius);
-      float coreRing = exp(-ringDist * 26.0);
+      // Slightly breathing fluid ring SDF
+      float fluidWobble = (n2 - 0.5) * 0.022;
+      float ringDist = abs(r - (ringRadius + fluidWobble));
+      float coreRing = exp(-ringDist * 24.0);
 
-      // Outer billowing spiral corona fading outward
       float outerMask = smoothstep(ringRadius - 0.03, ringRadius + 0.03, r);
-      float outerFalloff = exp(-max(r - ringRadius, 0.0) * 4.8);
-      float corona = outerMask * outerFalloff * (0.38 + 0.92 * arms * (0.55 + 0.65 * vortexNoise));
+      float outerFalloff = exp(-max(r - ringRadius, 0.0) * 4.4);
+      float corona = outerMask * outerFalloff * (0.35 + 1.05 * arms * (0.45 + 0.85 * n2));
 
-      // Combine base ambient halo + boosted active progress arc
-      float arcBoost = mix(0.62, 1.38, isInProgressArc) + tipSpark * 0.65;
-      float lum = (coreRing * 1.15 + corona * 0.95) * arcBoost;
-
-      // Faint CRT horizontal streak shimmer
-      float streak = jitterTrig * outerFalloff * 0.35;
-      lum += streak;
-
-      // Hard outer radial vignette so square canvas edges stay invisible
+      float arcBoost = mix(0.62, 1.4, isInProgressArc) + tipSpark * 0.7;
+      float lum = (coreRing * 1.15 + corona * 1.05) * arcBoost;
+      lum += jitterTrig * outerFalloff * 0.35;
       lum *= smoothstep(1.0, 0.72, r);
 
-      // Ordered 4x4 Bayer dithering + crisp dot-matrix pixel mask
       float threshold = bayer4x4(cellCoord);
-      float ditherMask = step(threshold, clamp(lum * 1.18, 0.0, 1.0));
+      float ditherMask = step(threshold, clamp(lum * 1.2, 0.0, 1.0));
       float dotShape = smoothstep(0.54, 0.24, length(cellLocal - 0.5));
       float stipple = ditherMask * mix(0.72, 1.0, dotShape);
 
-      // Smooth solid core ring blended with stippled dithered tendrils
-      float finalEnergy = clamp(coreRing * (0.85 + 0.45 * isInProgressArc) + stipple * clamp(lum * 1.35, 0.0, 1.25), 0.0, 1.45);
+      float finalEnergy = clamp(coreRing * (0.85 + 0.45 * isInProgressArc) + stipple * clamp(lum * 1.38, 0.0, 1.28), 0.0, 1.45);
 
-      // Intense emerald-mint (#1aff95) -> mid emerald (#00a862) -> deep stipple (#001a0f)
       vec3 deepStipple = vec3(0.0, 0.102, 0.059);
       vec3 midEmerald = vec3(0.0, 0.659, 0.384);
       vec3 mintCore = vec3(0.102, 1.0, 0.584);
@@ -297,20 +282,17 @@
       col = mix(col, mintCore, smoothstep(0.45, 0.95, finalEnergy));
       col = mix(col, whiteHot, smoothstep(1.0, 1.4, finalEnergy));
 
-      // Opaque pitch-dark inner eclipse disc (#020504) keeping typography crystal clear
       float innerVoid = smoothstep(ringRadius - 0.005, ringRadius - 0.032, r);
       vec3 eclipseCoreCol = vec3(0.008, 0.020, 0.016);
       col = mix(col, eclipseCoreCol, innerVoid);
 
-      // Alpha: opaque inside eclipse disc + visible wherever ring/stipple glows
       float alpha = clamp(max(innerVoid * 0.96, smoothstep(0.02, 0.22, finalEnergy)), 0.0, 1.0);
-
       gl_FragColor = vec4(col * alpha, alpha);
     }
   `;
 
   /* ------------------------------------------------------------------------
-     WebGL Quad Runner Helper
+     WebGL Quad Runner
      ------------------------------------------------------------------------ */
   class ShaderCanvas {
     constructor(canvas, fragmentSource, options = {}) {
@@ -359,7 +341,6 @@
       this.program = program;
       gl.useProgram(program);
 
-      // Fullscreen triangle-strip quad
       const buffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferData(
@@ -375,6 +356,7 @@
       this.uniforms.resolution = gl.getUniformLocation(program, 'u_resolution');
       this.uniforms.time = gl.getUniformLocation(program, 'u_time');
       this.uniforms.mouse = gl.getUniformLocation(program, 'u_mouse');
+      this.uniforms.mouseVel = gl.getUniformLocation(program, 'u_mouseVel');
       this.uniforms.progress = gl.getUniformLocation(program, 'u_progress');
 
       this.ready = true;
@@ -408,7 +390,7 @@
       this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     }
 
-    render(timeSec, mouseX, mouseY, progress) {
+    render(timeSec, mouseX, mouseY, velX, velY, progress) {
       if (!this.ready) return;
       const gl = this.gl;
       gl.useProgram(this.program);
@@ -426,6 +408,9 @@
       }
       if (this.uniforms.mouse) {
         gl.uniform2f(this.uniforms.mouse, mouseX, mouseY);
+      }
+      if (this.uniforms.mouseVel) {
+        gl.uniform2f(this.uniforms.mouseVel, velX, velY);
       }
       if (this.uniforms.progress) {
         gl.uniform1f(this.uniforms.progress, progress);
@@ -448,12 +433,12 @@
       this.eclipse = new ShaderCanvas(this.eclipseCanvas, ECLIPSE_FRAGMENT_SHADER, { alpha: true });
 
       this.mode = 'DUAL';
-      this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       this.tabVisible = !document.hidden;
       this.heroInView = true;
 
       this.mouseTarget = { x: 0.5, y: 0.5 };
       this.mouseSmooth = { x: 0.5, y: 0.5 };
+      this.mouseVel = { x: 0, y: 0 };
 
       this.progressTarget = 0.0;
       this.progressSmooth = 0.0;
@@ -482,8 +467,12 @@
       window.addEventListener(
         'pointermove',
         (e) => {
-          this.mouseTarget.x = e.clientX / Math.max(window.innerWidth, 1);
-          this.mouseTarget.y = 1.0 - e.clientY / Math.max(window.innerHeight, 1);
+          const nx = e.clientX / Math.max(window.innerWidth, 1);
+          const ny = 1.0 - e.clientY / Math.max(window.innerHeight, 1);
+          this.mouseVel.x = Math.max(-0.25, Math.min(0.25, this.mouseVel.x + (nx - this.mouseTarget.x) * 0.9));
+          this.mouseVel.y = Math.max(-0.25, Math.min(0.25, this.mouseVel.y + (ny - this.mouseTarget.y) * 0.9));
+          this.mouseTarget.x = nx;
+          this.mouseTarget.y = ny;
         },
         { passive: true }
       );
@@ -517,14 +506,14 @@
 
     setProgress(progress) {
       this.progressTarget = Math.max(0, Math.min(1, Number(progress) || 0));
-      if (this.reducedMotion || this.mode === 'LOW') {
+      if (this.mode === 'LOW') {
         this.progressSmooth = this.progressTarget;
         this.renderSingleFrame();
       }
     }
 
     shouldAnimate() {
-      if (this.reducedMotion || this.mode === 'LOW') return false;
+      if (this.mode === 'LOW') return false;
       if (!this.tabVisible) return false;
       if (!this.heroInView && this.mode === 'ECLIPSE') return false;
       return true;
@@ -552,17 +541,33 @@
     }
 
     drawFrame(timeSec) {
-      // Smooth lerp mouse & progress
-      this.mouseSmooth.x += (this.mouseTarget.x - this.mouseSmooth.x) * 0.06;
-      this.mouseSmooth.y += (this.mouseTarget.y - this.mouseSmooth.y) * 0.06;
+      this.mouseSmooth.x += (this.mouseTarget.x - this.mouseSmooth.x) * 0.07;
+      this.mouseSmooth.y += (this.mouseTarget.y - this.mouseSmooth.y) * 0.07;
+      // Fluid viscosity damping on cursor wake
+      this.mouseVel.x *= 0.92;
+      this.mouseVel.y *= 0.92;
       this.progressSmooth += (this.progressTarget - this.progressSmooth) * 0.08;
 
       if ((this.mode === 'DUAL' || this.mode === 'PRISM') && this.prism.ready) {
-        this.prism.render(timeSec, this.mouseSmooth.x, this.mouseSmooth.y, this.progressSmooth);
+        this.prism.render(
+          timeSec,
+          this.mouseSmooth.x,
+          this.mouseSmooth.y,
+          this.mouseVel.x,
+          this.mouseVel.y,
+          this.progressSmooth
+        );
       }
 
       if ((this.mode === 'DUAL' || this.mode === 'ECLIPSE') && this.eclipse.ready && this.heroInView) {
-        this.eclipse.render(timeSec, this.mouseSmooth.x, this.mouseSmooth.y, this.progressSmooth);
+        this.eclipse.render(
+          timeSec,
+          this.mouseSmooth.x,
+          this.mouseSmooth.y,
+          this.mouseVel.x,
+          this.mouseVel.y,
+          this.progressSmooth
+        );
       }
     }
   }
