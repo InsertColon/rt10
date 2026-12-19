@@ -1,9 +1,9 @@
 /* ==========================================================================
-   shaders.js — Monochrome Vertical Relativistic Black Hole + Lensed Starfield
+   shaders.js — Seamless Monochrome Vertical Black Hole + Lensed Starfield
    1. Deep-Space Starfield: 4-tier stars + Schwarzschild Einstein-ring arcs
-   2. 72-Step 3D Geodesic Black Hole: Tilted near-vertical edge-on Gargantua
-      geometry, fine concentric silver streamlines, smoky foreground dust
-      band, blazing photon-ring cusps, and monochrome silver-halide grading
+   2. 72-Step 3D Geodesic Black Hole: Near-edge-on vertical Gargantua,
+      seamless continuous accretion disk (zero split seam), silky orbital
+      streamlines, glowing top/bottom cusps, and silver-halide film grading
    3. Subtle real-time gravitational-lens shimmer & parallax on center info
    ========================================================================== */
 
@@ -73,7 +73,6 @@
       return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
     }
 
-    // Subtle cool silver-white stellar spectrum (harmonizes with monochrome black hole)
     vec3 spectralColor(float seed) {
       if (seed < 0.22) return vec3(0.82, 0.89, 1.00);
       if (seed < 0.65) return vec3(0.96, 0.97, 1.00);
@@ -141,7 +140,6 @@
       vec2 bh = (u_bhCenter - 0.5) * vec2(aspect, 1.0);
       vec2 m = (u_mouse - 0.5) * 0.03;
 
-      // Exact Schwarzschild gravitational lens deflection around the live black hole
       vec2 d = p - bh;
       float dist = length(d);
       vec2 dir = d / max(dist, 1e-5);
@@ -161,27 +159,23 @@
 
       vec2 spaceBase = rot2(u_time * 0.0075) * skyP;
 
-      // Subtle monochrome deep-space dust veil
       vec2 mwCoord = rot2(-0.52) * (spaceBase + vec2(u_time * 0.0025, 0.0) + m * 0.14);
       float bandProfile = exp(-abs(mwCoord.y + 0.04) * 3.8);
       float starCloud = fbm(mwCoord * vec2(2.6, 5.2) + vec2(1.4, -0.8));
       float darkLane = smoothstep(0.36, 0.72, fbm(mwCoord * vec2(4.2, 8.8) + vec2(8.3, 2.1)));
-      vec3 galacticLight = vec3(0.036, 0.040, 0.048) * bandProfile * pow(starCloud, 1.4) * (1.0 - 0.72 * darkLane) * 0.65;
+      vec3 galacticLight = vec3(0.034, 0.038, 0.046) * bandProfile * pow(starCloud, 1.4) * (1.0 - 0.72 * darkLane) * 0.60;
       float dustDim = 1.0 - 0.48 * darkLane * bandProfile;
 
-      // 4 parallax star tiers drifting smoothly through the gravity well
       vec3 stars = vec3(0.0);
       stars += starLayer(spaceBase + vec2(u_time * 0.0042,  u_time * 0.0012) + m * 0.18, 70.0, 0.54, 0.44 * dustDim, 0.010, 0.026, 0.0,  lensZone);
       stars += starLayer(spaceBase + vec2(u_time * 0.0080, -u_time * 0.0020) + m * 0.40, 38.0, 0.44, 0.78 * dustDim, 0.013, 0.038, 0.0,  lensZone);
       stars += starLayer(spaceBase + vec2(u_time * 0.0128,  u_time * 0.0032) + m * 0.70, 20.0, 0.32, 1.15,           0.015, 0.048, 0.20, lensZone);
       stars += starLayer(spaceBase + vec2(u_time * 0.0185, -u_time * 0.0042) + m * 1.02, 11.0, 0.20, 1.48,           0.018, 0.060, 0.42, lensZone);
 
-      // Physical Einstein-ring magnification brightening
       float einsteinMag = 1.0 + 1.30 * exp(-abs(dist - rE) / (rS * 0.34));
       stars *= einsteinMag;
 
-      // Soft cool silver scatter near the photon sphere
-      float gravHaze = exp(-max(u - 1.0, 0.0) * 3.0) * 0.045;
+      float gravHaze = exp(-max(u - 1.0, 0.0) * 3.0) * 0.04;
       vec3 col = vec3(0.004, 0.0045, 0.0055) + galacticLight + stars + vec3(0.85, 0.88, 0.94) * gravHaze;
 
       float shadowMask = smoothstep(rS * 0.96, rS * 1.03, dist);
@@ -197,7 +191,7 @@
   `;
 
   /* ------------------------------------------------------------------------
-     SHADER B: MONOCHROME VERTICAL EDGE-ON 3D GEODESIC BLACK HOLE
+     SHADER B: SEAMLESS MONOCHROME VERTICAL 3D GEODESIC BLACK HOLE
      ------------------------------------------------------------------------ */
   const BLACKHOLE_FRAGMENT_SHADER = `
     precision highp float;
@@ -230,7 +224,7 @@
       mat2 m = mat2(0.80, 0.60, -0.60, 0.80);
       for (int i = 0; i < 4; i++) {
         v += amp * noise2(p);
-        p = m * p * 2.06 + vec2(2.3, 1.7);
+        p = m * p * 2.04 + vec2(2.3, 1.7);
         amp *= 0.5;
       }
       return v;
@@ -245,22 +239,22 @@
       return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
     }
 
-    // Evaluate silky striated monochrome accretion disk plasma at equatorial hit
+    // Unified, 100% continuous accretion disk emission (zero front/back hard seam!)
     void sampleAccretionDisk(
       vec3 hit,
       vec3 rayDir,
+      vec3 camDir,
       float time,
       float prog,
-      bool isFrontPass,
       float screenR,
       out float emitLum,
       out float opacity
     ) {
       float r = length(hit.xz);
 
-      // Inner boundary hugs close to ISCO for bright flares; outer tails stretch far vertically
-      float innerEdge = smoothstep(1.92, 2.52, r);
-      float outerEdge = smoothstep(11.6, 3.85, r);
+      // Smooth radial envelope: blazing near ISCO, long wispy outer tails
+      float innerEdge = smoothstep(2.05, 2.65, r);
+      float outerEdge = smoothstep(12.2, 3.60, r);
       float radialEnv = innerEdge * outerEdge;
 
       if (radialEnv <= 0.001) {
@@ -269,51 +263,41 @@
         return;
       }
 
-      // Differential Keplerian shear — inner streamlines orbit smoothly faster
-      float speed = 0.34 + prog * 0.16;
-      float shearAngle = time * speed * pow(3.0 / max(r, 1.4), 1.28) + 2.65 * log(r);
+      // Differential Keplerian shear — silky spiral plasma streams (zero moire)
+      float speed = 0.30 + prog * 0.14;
+      float shearA = time * speed * pow(3.0 / max(r, 1.5), 1.25) + 2.85 * log(r);
+      float shearB = time * speed * 0.72 * pow(3.0 / max(r, 1.5), 1.10) - 1.95 * log(r);
 
-      vec2 p1 = rot2(shearAngle) * hit.xz;
-      vec2 p2 = rot2(shearAngle * 1.42 - 1.1) * hit.xz;
+      vec2 p1 = rot2(shearA) * hit.xz;
+      vec2 p2 = rot2(shearB) * hit.xz;
 
-      float turbA = fbm2(p1 * 1.25);
-      float turbB = fbm2(p2 * 2.85 + vec2(turbA * 1.9, -turbA * 1.5));
+      // Soft multi-scale orbital filaments + gentle concentric gas bands
+      float f1 = fbm2(p1 * 0.92);
+      float f2 = fbm2(p2 * 1.95 + vec2(f1 * 1.65, -f1 * 1.35));
+      float smoothRings = 0.72 + 0.28 * sin(r * 7.5 + f1 * 4.2 - time * 0.35);
+      float silkyStreaks = smoothstep(0.12, 0.92, f2 * 0.62 + f1 * 0.38);
 
-      // Fine brushed concentric orbital rings (signature silky streaking of the reference)
-      float fineRingsA = 0.55 + 0.45 * sin(r * 24.0 + turbA * 4.2 - time * 0.55);
-      float fineRingsB = 0.65 + 0.35 * sin(r * 52.0 - turbB * 3.4 + time * 0.35);
-      float rings = fineRingsA * fineRingsB;
-
-      float filaments = smoothstep(0.14, 0.88, turbB * 0.65 + turbA * 0.35);
-
-      // Bright inner core falloff
-      float radialLum = pow(2.8 / max(r, 2.0), 1.45) * (0.75 + 1.35 * exp(-(r - 2.35) * 1.35));
-
-      // Relativistic Doppler beaming (bottom tail + lower-right arch burn brighter, upper tail tapers softly)
+      // Relativistic Doppler beaming (bottom tail & lower-right arch naturally burn brighter)
       vec3 orbDir = normalize(vec3(-hit.z, 0.0, hit.x));
-      float beta = clamp(sqrt(0.30 / max(r - 0.82, 0.42)), 0.0, 0.36);
-      float doppler = sqrt(1.0 - beta * beta) / max(1.0 - beta * dot(orbDir, -rayDir), 0.48);
-      float gravRed = sqrt(clamp(1.0 - 0.92 / max(r, 1.02), 0.22, 1.0));
+      float beta = clamp(sqrt(0.32 / max(r - 0.85, 0.42)), 0.0, 0.38);
+      float doppler = sqrt(1.0 - beta * beta) / max(1.0 - beta * dot(orbDir, -rayDir), 0.46);
+      float gravRed = sqrt(clamp(1.0 - 0.90 / max(r, 1.02), 0.22, 1.0));
       float g = doppler * gravRed;
 
-      // Subtle dark fibrous dust lanes inside the foreground equatorial band
-      if (isFrontPass) {
-        float dustNoise = fbm2(p1 * 3.1 + vec2(turbB * 2.2, 4.7));
-        float darkDust = smoothstep(0.28, 0.72, dustNoise);
+      // Strong inner luminosity falloff
+      float radialLum = pow(2.85 / max(r, 2.1), 1.55) * (0.72 + 1.45 * exp(-(r - 2.4) * 1.15));
 
-        // Keep center of shadow smoky & readable for Liquid Glass typography, flaring bright outside
-        float coreQuiet = mix(0.32, 1.0, smoothstep(0.16, 0.275, screenR));
+      // Smooth continuous blend for foreground dust texture (NO binary if-branch!)
+      float frontFactor = smoothstep(-0.25, 0.45, dot(normalize(hit), camDir));
+      float dustVein = smoothstep(0.32, 0.78, fbm2(p1 * 2.2 + vec2(f2 * 1.8, 3.1)));
+      float dustAtten = mix(1.0, 1.0 - 0.52 * dustVein, frontFactor);
 
-        // Emphasize fibrous mid-band streaks with dark silhouetted veins
-        float bandDensity = radialEnv * (0.35 + 0.65 * rings) * (0.28 + 0.92 * filaments);
-        emitLum = bandDensity * radialLum * pow(g, 1.55) * (1.0 - 0.64 * darkDust) * coreQuiet * 1.42;
-        opacity = clamp(bandDensity * (0.58 + 0.38 * darkDust), 0.0, 0.92);
-      } else {
-        // Back-side gravitationally lensed sweeping arches (bright silky silver-white rings)
-        float archDensity = radialEnv * (0.32 + 0.92 * rings) * (0.35 + 0.85 * filaments);
-        emitLum = archDensity * radialLum * pow(g, 1.65) * 1.95;
-        opacity = clamp(archDensity * 0.72, 0.0, 0.86);
-      }
+      // Gently soften foreground mist right over the center UI so Liquid Glass text stays crisp
+      float uiClear = mix(1.0, mix(0.28, 1.0, smoothstep(0.14, 0.25, screenR)), frontFactor);
+
+      float density = radialEnv * smoothRings * (0.28 + 0.88 * silkyStreaks);
+      emitLum = density * radialLum * pow(g, 1.75) * dustAtten * uiClear * 1.65;
+      opacity = clamp(density * (0.54 + 0.26 * frontFactor * dustVein), 0.0, 0.86);
     }
 
     void main() {
@@ -324,23 +308,26 @@
 
       float screenR = length(p);
 
-      // Rotate +81.5 deg: horizontal Gargantua disk becomes near-vertical
-      // (top tilts slightly left, thick bright lensed arch sweeps on the RIGHT,
-      // thinner concentric arch on the LEFT, foreground band slightly left of center)
-      vec2 pBH = rot2(1.4224) * p;
+      // Rotate -82.5 deg (accounting for GLSL column-major mat2):
+      // - Top of vertical disk tilts slightly LEFT
+      // - Thick bright sweeping lensed arch curves around the RIGHT
+      // - Thinner concentric arch hugs the LEFT
+      // - Sleek foreground dust band slices slightly LEFT of center
+      vec2 pBH = rot2(-1.440) * p;
 
-      // Nearly edge-on camera slightly above equatorial plane + subtle mouse 3D sway
+      // True near-edge-on inclination (~5.5 deg) + subtle mouse 3D sway
       float camDist = 18.0;
-      float elev = 0.205 + (u_mouse.x - 0.5) * 0.07;
-      float azim = (u_mouse.y - 0.5) * 0.14;
+      float elev = 0.095 + (u_mouse.x - 0.5) * 0.045;
+      float azim = (u_mouse.y - 0.5) * 0.12;
 
       vec3 camPos = camDist * vec3(
         cos(elev) * sin(azim),
         sin(elev),
         cos(elev) * cos(azim)
       );
+      vec3 camDir = normalize(camPos);
 
-      vec3 forward = normalize(-camPos);
+      vec3 forward = -camDir;
       vec3 right = normalize(cross(forward, vec3(0.0, 1.0, 0.0)));
       vec3 up = cross(right, forward);
 
@@ -389,66 +376,61 @@
         vec3 acc1 = -1.5 * h2 * pos / (r2n * r2n * rn);
         vel = vel + 0.5 * (acc0 + acc1) * dt;
 
-        // Exact equatorial plane intersection (front dust band + primary & secondary lensed arches)
+        // Exact equatorial plane intersection (continuous across all crossings)
         if (prevPos.y * pos.y <= 0.0) {
           float denom = prevPos.y - pos.y;
           float frac = abs(denom) > 1e-6 ? clamp(prevPos.y / denom, 0.0, 1.0) : 0.5;
           vec3 hit = mix(prevPos, pos, frac);
 
-          bool isFrontPass = dot(hit, camPos) > 0.0;
           float emitLum;
           float hitOpacity;
-          sampleAccretionDisk(hit, normalize(vel), u_time, u_progress, isFrontPass, screenR, emitLum, hitOpacity);
+          sampleAccretionDisk(hit, normalize(vel), camDir, u_time, u_progress, screenR, emitLum, hitOpacity);
 
           accumLum += transmittance * emitLum;
-          transmittance *= (1.0 - hitOpacity * 0.78);
+          transmittance *= (1.0 - hitOpacity * 0.76);
           if (transmittance < 0.025) break;
         }
 
-        // Soft volumetric plasma mist near equatorial plane & photon sphere
+        // Smooth volumetric plasma mist around the disk plane (creates smoky plumes & cusps)
         float planeDist = abs(pos.y);
-        if (planeDist < 1.35 && r > 1.75 && r < 10.5) {
-          float mist = exp(-planeDist * 3.1) * exp(-(r - 2.1) * 0.36) * smoothstep(1.75, 2.35, r);
-          float mistQuiet = (dot(pos, camPos) > 0.0) ? mix(0.20, 1.0, smoothstep(0.16, 0.28, screenR)) : 1.0;
-          coronaGlow += mist * dt * 0.085 * transmittance * mistQuiet;
+        if (planeDist < 1.35 && r > 1.85 && r < 11.5) {
+          float frontF = smoothstep(-0.25, 0.45, dot(normalize(pos), camDir));
+          float mistQuiet = mix(1.0, mix(0.20, 1.0, smoothstep(0.15, 0.26, screenR)), frontF);
+          float mist = exp(-planeDist * 2.8) * exp(-(r - 2.1) * 0.34) * smoothstep(1.85, 2.45, r);
+          coronaGlow += mist * dt * 0.075 * transmittance * mistQuiet;
         }
       }
 
       // Razor-sharp incandescent white photon ring hugging the black sphere edge
       if (!captured) {
-        float tightRing = exp(-max(minR - 1.50, 0.0) * 11.5);
-        float softHalo  = exp(-max(minR - 1.50, 0.0) * 3.6);
-        // Stronger photon rim on the right & top/bottom cusps, fine silver thread on the left
+        float tightRing = exp(-max(minR - 1.50, 0.0) * 13.5);
+        float softHalo  = exp(-max(minR - 1.50, 0.0) * 3.8);
         vec2 nP = p / max(screenR, 1e-5);
         float rimAsym = 0.55 + 0.50 * smoothstep(-0.6, 0.85, nP.x);
-        float photonRing = (tightRing * 1.85 + softHalo * 0.34) * rimAsym;
+        float photonRing = (tightRing * 1.95 + softHalo * 0.32) * rimAsym;
         accumLum += photonRing * (0.42 + 0.58 * transmittance);
       }
 
-      // Soft outer volumetric glow (gives that bright photographic bloom around the flaring cusps)
-      accumLum += coronaGlow * 1.15;
+      accumLum += coronaGlow * 1.1;
 
-      // Rectangular soft fade so long vertical tails never hit a visible canvas seam
+      // Soft rectangular edge fade so long vertical plumes vanish seamlessly
       float edgeX = smoothstep(0.0, 0.14, uv.x) * smoothstep(1.0, 0.86, uv.x);
       float edgeY = smoothstep(0.0, 0.12, uv.y) * smoothstep(1.0, 0.88, uv.y);
       float edgeFade = edgeX * edgeY;
 
       accumLum *= edgeFade;
 
-      // Stark monochrome silver-halide film grading + ACES contrast curve
+      // Monochrome silver-halide film grading + ACES contrast
       vec3 silverTint = mix(vec3(0.92, 0.94, 0.97), vec3(1.00, 1.00, 1.00), smoothstep(0.2, 1.4, accumLum));
       vec3 col = aces(silverTint * accumLum * 1.24);
 
-      // Tactile fine photographic film grain across glowing regions
-      float grain = (hash21(gl_FragCoord.xy + fract(u_time) * 100.0) - 0.5) * 0.032;
+      float grain = (hash21(gl_FragCoord.xy + fract(u_time) * 100.0) - 0.5) * 0.030;
       col = max(col + grain * smoothstep(0.01, 0.25, accumLum), 0.0);
 
-      // Valid premultiplied alpha: 100% opaque across event horizon shadow, luminous mist outside
       float maxCh = max(col.r, max(col.g, col.b));
       float diskAlpha = clamp(max(1.0 - transmittance, maxCh), 0.0, 1.0);
       float alpha = captured ? 1.0 : clamp(max(diskAlpha * edgeFade, maxCh), 0.0, 1.0);
 
-      // Ensure RGB stays strictly <= alpha for clean premultiplied compositing
       col = min(col, vec3(alpha));
       gl_FragColor = vec4(col, alpha);
     }
@@ -600,8 +582,6 @@
       this.warpTurb = document.getElementById('bh-warp-turb');
       this.warpDisp = document.getElementById('bh-warp-disp');
 
-      // Expand black hole canvas vertically so dramatic top/bottom plumes never clip,
-      // and sit cleanly behind hero controls/KPI strip while staying above the starfield
       if (this.holeCanvas) {
         this.holeCanvas.style.inset = 'auto';
         this.holeCanvas.style.left = '-50%';
@@ -653,7 +633,6 @@
       const vh = Math.max(window.innerHeight, 1);
       this.bhCenter.x = (rect.left + rect.width * 0.5) / vw;
       this.bhCenter.y = 1.0 - (rect.top + rect.height * 0.5) / vh;
-      // Exact pixel match to calibrated shadow radius p_shadow = 0.2308 in BLACKHOLE_FRAGMENT_SHADER
       this.bhRadius = (rect.height * 0.5 * 0.2308) / vh;
       this.boundsDirty = false;
     }
