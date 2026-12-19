@@ -3,39 +3,63 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Roblox Developer DevEx Goal & Portfolio Analytics Dashboard with native WebGL GLSL shaders." />
+  <meta name="description" content="Roblox Developer DevEx Goal & Portfolio Analytics Dashboard with relativistic WebGL shaders." />
   <title>DEVEX // $10,000 ROBLOX PORTFOLIO TRACKER</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body data-shader-mode="DUAL">
-  <!-- Full-Viewport Chromatic Prism Fluid WebGL Canvas -->
+  <!-- Subtle Gravitational-Lens Distortion Filter for Center Info -->
+  <svg width="0" height="0" style="position:absolute;pointer-events:none;" aria-hidden="true">
+    <defs>
+      <filter id="bh-gravity-warp" x="-8%" y="-8%" width="116%" height="116%" color-interpolation-filters="sRGB">
+        <feTurbulence
+          id="bh-warp-turb"
+          type="fractalNoise"
+          baseFrequency="0.011 0.014"
+          numOctaves="1"
+          seed="7"
+          result="warpNoise"
+        />
+        <feDisplacementMap
+          id="bh-warp-disp"
+          in="SourceGraphic"
+          in2="warpNoise"
+          scale="2.0"
+          xChannelSelector="R"
+          yChannelSelector="G"
+        />
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- Full-Viewport Gravitationally-Lensed Starfield Canvas -->
   <canvas id="prism-canvas" aria-hidden="true"></canvas>
   <div class="prism-fallback" aria-hidden="true"></div>
   <div class="vignette-overlay" aria-hidden="true"></div>
 
-  <!-- Top Industrial Header -->
+  <!-- Top Liquid Glass Header -->
   <header class="site-header">
     <div class="header-left">
       <span class="brand-mark">
         <span class="pulse-dot"></span>
         <span>DEVEX.OS</span>
       </span>
-      <span class="header-divider">//</span>
+      <span class="header-divider">/</span>
       <span id="sync-status-label" class="mono-muted">LOCAL PORTFOLIO</span>
     </div>
 
     <div class="header-right">
       <div class="shader-switcher" role="group" aria-label="Shader visual mode">
         <button type="button" class="shader-btn active" data-mode="DUAL">DUAL</button>
-        <button type="button" class="shader-btn" data-mode="PRISM">PRISM</button>
-        <button type="button" class="shader-btn" data-mode="ECLIPSE">ECLIPSE</button>
+        <button type="button" class="shader-btn" data-mode="PRISM">STARS</button>
+        <button type="button" class="shader-btn" data-mode="ECLIPSE">HOLE</button>
         <button type="button" class="shader-btn" data-mode="LOW">LOW FX</button>
       </div>
       <button type="button" id="open-settings-btn" class="btn-outline btn-xs">SETTINGS / SYNC</button>
@@ -43,7 +67,7 @@
   </header>
 
   <main>
-    <!-- TOP HERO SECTION: EDITABLE $10K GOAL INSIDE MATRIX ECLIPSE -->
+    <!-- TOP HERO SECTION: EDITABLE $10K GOAL INSIDE BLACK HOLE -->
     <section id="hero-section" class="hero-section">
       <div class="hero-status-line">
         <span class="status-pill">
@@ -56,12 +80,12 @@
         </div>
       </div>
 
-      <!-- Centered Dithered Matrix Eclipse Shader Stage -->
+      <!-- Centered 3D Relativistic Black Hole Stage -->
       <div class="eclipse-stage">
         <canvas id="eclipse-canvas" aria-hidden="true"></canvas>
         <div class="eclipse-fallback" aria-hidden="true"></div>
 
-        <div class="eclipse-core">
+        <div class="eclipse-core" id="eclipse-core">
           <button
             type="button"
             id="goal-title-btn"
@@ -106,7 +130,7 @@
         </div>
       </div>
 
-      <!-- Compact Industrial CTA Row -->
+      <!-- Liquid Glass CTA Row -->
       <div class="hero-actions">
         <button type="button" id="add-game-btn" class="btn-primary">+ ADD GAME</button>
         <button type="button" id="edit-goal-btn" class="btn-outline">EDIT GOAL / RATE</button>
@@ -120,7 +144,7 @@
         <a href="#games-section" class="text-link-btn">VIEW GAMES ↓</a>
       </div>
 
-      <!-- Translucent Hairline KPI Strip -->
+      <!-- Liquid Glass KPI Strip -->
       <div class="kpi-strip" aria-label="Portfolio summary metrics">
         <div class="kpi-cell">
           <span class="kpi-label">TOTAL VISITS</span>
