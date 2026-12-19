@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body data-shader-mode="DUAL">
-  <!-- Full-Viewport Chromatic Prism Flow WebGL Canvas -->
+  <!-- Full-Viewport Chromatic Prism Fluid WebGL Canvas -->
   <canvas id="prism-canvas" aria-hidden="true"></canvas>
   <div class="prism-fallback" aria-hidden="true"></div>
   <div class="vignette-overlay" aria-hidden="true"></div>
@@ -202,7 +202,7 @@
   </main>
 
   <footer class="site-footer">
-    <span>ZERO-BACKEND STATIC SITE // GITHUB PAGES READY</span>
+    <span>ZERO-BACKEND STATIC SITE // LIVE CLOUDFLARE WORKER</span>
     <span>ALL PRIVATE STATS STORED LOCALLY IN YOUR BROWSER</span>
   </footer>
 
@@ -486,6 +486,21 @@
       <form id="add-game-form" class="modal-body">
         <div class="form-grid">
           <label class="field span-2">
+            <span>QUICK ADD BY ROBLOX ID OR URL (AUTO-FILLS LIVE STATS)</span>
+            <div style="display:flex; gap:8px;">
+              <input
+                type="text"
+                id="quick-add-id-input"
+                placeholder="Paste Place ID, Universe ID, or roblox.com/games/..."
+              />
+              <button type="button" id="quick-fetch-id-btn" class="btn-outline btn-xs" style="white-space:nowrap;">
+                FETCH ID
+              </button>
+            </div>
+            <small class="field-hint">Works when a CORS proxy is set in SETTINGS / SYNC (Cloudflare Worker or roproxy.com).</small>
+          </label>
+
+          <label class="field span-2">
             <span>GAME TITLE</span>
             <input type="text" name="name" placeholder="e.g. LIMINAL SECTOR 09" required />
           </label>
@@ -562,7 +577,7 @@
             <span>CORS PROXY BASE URL (OPTIONAL)</span>
             <input type="url" name="proxyBaseUrl" placeholder="https://your-worker.workers.dev  OR  https://roproxy.com" />
             <small class="field-hint">
-              Leave blank for offline/manual mode. Supports either a Cloudflare Worker URL (routing <code>/games/*</code> &amp; <code>/thumbnails/*</code>) or <code>https://roproxy.com</code>.
+              Leave blank for offline/manual mode. Supports either a Cloudflare Worker URL (routing <code>/games/*</code>, <code>/thumbnails/*</code>, <code>/apis/*</code>) or <code>https://roproxy.com</code>.
             </small>
           </label>
           <div class="span-2 settings-btn-row">
@@ -573,7 +588,7 @@
 
         <div class="form-section-title" style="margin-top: 22px;">CROSS-DEVICE BACKUP &amp; REPO SYNC</div>
         <p class="field-hint" style="margin-bottom: 12px;">
-          GitHub Pages is static. Export or copy your updated <code>games.json</code> and commit it to your repo to sync across devices, or keep private earnings solely in browser localStorage.
+          Export or copy your updated <code>games.json</code> and commit it to your repo to sync across devices, or keep private earnings solely in browser localStorage.
         </p>
         <div class="backup-grid">
           <button type="button" id="export-json-btn" class="btn-outline">EXPORT JSON</button>
