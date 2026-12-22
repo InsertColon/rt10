@@ -4,7 +4,7 @@ A zero-build, pure HTML/CSS/JS + raw WebGL GLSL dashboard designed to be hosted 
 
 ## Features
 - **Ray-Traced Black Hole (`shaders.js`)**: light paths around a Schwarzschild black hole are integrated per pixel in raw WebGL, giving the lensed accretion disk, Doppler beaming, photon ring and warped star field, finished with HDR bloom. The image is black and white, and the disk runs brighter and faster as goal progress grows.
-  - Header switcher: `DUAL` (disk + stars) / `STARS` / `HOLE` / `LOW FX`. Internal resolution adapts to the GPU, rendering pauses in hidden tabs, and `prefers-reduced-motion` shows a still frame.
+  - Header switcher: `DUAL` (disk + stars) / `STARS` / `HOLE` / `LOW FX`. Internal resolution adapts to the GPU and rendering pauses in hidden tabs. It animates even when the system asks for reduced motion; `LOW FX` stops the black hole.
 - **Interface motion (`motion.js`)**: intro sequence, rolling numbers, scroll reveals, sliding toggles, tilting cards and animated drawer and dialogs.
 - **Editable $10,000 DevEx Goal Tracker**: Click the title or earnings figure to change the target, currency symbol, deadline, manual override, or DevEx rate (`$0.0038` Standard, `$0.0054` U.S. 18+, `$0.0035` Legacy, or custom).
 - **Interactive Roblox Games Grid & Slide-Over Drawer**: Click any game to inspect engagement stats, edit private Robux earnings, edit monthly Revenue/Visits history charts, or delete/add custom games.

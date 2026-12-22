@@ -381,7 +381,6 @@
       this.stage = document.getElementById('eclipse-stage');
       this.core = document.getElementById('eclipse-core');
 
-      this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
       this.mode = 'DUAL';
       this.mouseTarget = { x: 0, y: 0 };
       this.mouse = { x: 0, y: 0 };
@@ -391,7 +390,7 @@
       this.starMix = 1;
       this.time = 3;
       this.flow = 7;
-      this.intro = this.reducedMotion.matches ? 1 : 0;
+      this.intro = 0;
       this.quality = (window.devicePixelRatio || 1) > 1.2 ? 0.8 : 1;
       this.frameAvg = 16.7;
       this.sinceTune = 0;
@@ -528,7 +527,6 @@
         this.mouseTarget.y = 0.5 - e.clientY / Math.max(window.innerHeight, 1);
       }, { passive: true });
       document.addEventListener('visibilitychange', () => this.updateLoopState());
-      this.reducedMotion.addEventListener?.('change', () => this.updateLoopState());
 
       this.canvas.addEventListener('webglcontextlost', (e) => {
         e.preventDefault();
@@ -557,7 +555,7 @@
     }
 
     shouldAnimate() {
-      return this.ready && this.mode !== 'LOW' && !document.hidden && !this.reducedMotion.matches;
+      return this.ready && this.mode !== 'LOW' && !document.hidden;
     }
 
     updateLoopState() {

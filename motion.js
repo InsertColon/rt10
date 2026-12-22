@@ -6,7 +6,6 @@
 (function (global) {
   'use strict';
 
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const easeOut = (t) => 1 - Math.pow(1 - t, 4);
   const tweens = new WeakMap();
   const hideTimers = new WeakMap();
@@ -21,7 +20,7 @@
     const state = { current: from, raf: 0 };
     tweens.set(el, state);
 
-    if (reduced.matches || from === value || document.hidden) {
+    if (from === value || document.hidden) {
       state.current = value;
       el.textContent = format(value);
       return;
@@ -62,7 +61,7 @@
       : null;
 
   function reveal(el) {
-    if (!revealer || reduced.matches) return;
+    if (!revealer) return;
     el.setAttribute('data-reveal', '');
     revealer.observe(el);
   }
@@ -102,7 +101,7 @@
     container.addEventListener('pointermove', (e) => {
       const card = e.target.closest(selector);
       if (card !== active) release();
-      if (!card || reduced.matches) return;
+      if (!card) return;
       active = card;
       const r = card.getBoundingClientRect();
       const x = (e.clientX - r.left) / r.width;
@@ -118,7 +117,7 @@
 
   function ripple(e) {
     const btn = e.target.closest('.btn-primary, .btn-outline, .btn-danger, .preset-btn');
-    if (!btn || reduced.matches) return;
+    if (!btn) return;
     const r = btn.getBoundingClientRect();
     const size = Math.max(r.width, r.height) * 2;
     const dot = document.createElement('span');
@@ -142,7 +141,7 @@
     if (el.classList.contains('hidden')) return;
     el.classList.remove('is-open');
     clearTimeout(hideTimers.get(el));
-    hideTimers.set(el, setTimeout(() => el.classList.add('hidden'), reduced.matches ? 0 : 340));
+    hideTimers.set(el, setTimeout(() => el.classList.add('hidden'), 340));
   }
 
   /* Reorders keyed children, sliding the ones that move. */
@@ -151,7 +150,6 @@
       Array.from(container.children).map((c) => [c, c.getBoundingClientRect()])
     );
     mutate();
-    if (reduced.matches) return;
     Array.from(container.children).forEach((child) => {
       const old = before.get(child);
       if (!old) return;

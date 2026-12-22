@@ -2182,16 +2182,3 @@ a.text-link-btn:hover::after {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-  *,
-  *::before,
-  *::after {
-    animation: none !important;
-    transition-duration: 0.01ms !important;
-    transition-delay: 0s !important;
-  }
-}
