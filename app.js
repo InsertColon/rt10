@@ -16,6 +16,7 @@
       userId: 'YOUR_ROBLOX_USER_ID',
       proxyBaseUrl: '',
       shaderMode: 'DUAL',
+      visualVersion: 2,
       displayUnit: 'USD',
       goal: {
         title: 'ROAD TO $10,000',
@@ -158,6 +159,9 @@
   let isDrawerEditing = false;
   let lastFetchedMeta = null;
 
+  const motion = window.DevexMotion;
+  const $ = (id) => document.getElementById(id);
+
   let pollCountdown = LIVE_POLL_SECONDS;
   let pollTimerId = null;
 
@@ -234,8 +238,8 @@
       hash = (hash * 31 + seed.charCodeAt(i)) % 360;
     }
     const isDev = game.status === 'In Development';
-    const c1 = isDev ? '#ff621a' : '#1aff95';
-    const c2 = hash % 2 === 0 ? '#1877ff' : '#ff621a';
+    const c1 = isDev ? '#9a9a9a' : '#ffffff';
+    const c2 = hash % 2 === 0 ? '#6a6a6a' : '#b4b4b4';
     const safeTitle = (game.name || 'UNTITLED')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
@@ -247,22 +251,22 @@
         <defs>
           <radialGradient id="g1" cx="${25 + (hash % 50)}%" cy="35%" r="65%">
             <stop offset="0%" stop-color="${c1}" stop-opacity="0.42"/>
-            <stop offset="100%" stop-color="#040608" stop-opacity="0"/>
+            <stop offset="100%" stop-color="#050505" stop-opacity="0"/>
           </radialGradient>
           <radialGradient id="g2" cx="${75 - (hash % 40)}%" cy="72%" r="60%">
             <stop offset="0%" stop-color="${c2}" stop-opacity="0.38"/>
-            <stop offset="100%" stop-color="#040608" stop-opacity="0"/>
+            <stop offset="100%" stop-color="#050505" stop-opacity="0"/>
           </radialGradient>
           <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
             <path d="M 24 0 L 0 0 0 24" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
           </pattern>
         </defs>
-        <rect width="640" height="360" fill="#050709"/>
+        <rect width="640" height="360" fill="#060606"/>
         <rect width="640" height="360" fill="url(#grid)"/>
         <rect width="640" height="360" fill="url(#g1)"/>
         <rect width="640" height="360" fill="url(#g2)"/>
         <circle cx="320" cy="180" r="88" fill="none" stroke="${c1}" stroke-opacity="0.55" stroke-width="1.5" stroke-dasharray="6 4"/>
-        <circle cx="320" cy="180" r="64" fill="#040608" fill-opacity="0.72" stroke="rgba(255,255,255,0.12)"/>
+        <circle cx="320" cy="180" r="64" fill="#050505" fill-opacity="0.72" stroke="rgba(255,255,255,0.12)"/>
         <text x="320" y="185" fill="#ffffff" font-family="monospace" font-size="18" font-weight="700" text-anchor="middle" letter-spacing="2">${safeTitle}</text>
       </svg>`;
     return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
@@ -275,10 +279,8 @@
     el.textContent = message;
     container.appendChild(el);
     setTimeout(() => {
-      el.style.opacity = '0';
-      el.style.transform = 'translateY(8px)';
-      el.style.transition = 'all 0.25s ease';
-      setTimeout(() => el.remove(), 260);
+      el.classList.add('leaving');
+      setTimeout(() => el.remove(), 320);
     }, 3400);
   }
 
@@ -299,6 +301,11 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.config && Array.isArray(parsed.games)) {
+          // one-time switch so returning visitors see the rebuilt black hole
+          if (!parsed.config.visualVersion) {
+            parsed.config.shaderMode = 'DUAL';
+            parsed.config.visualVersion = 2;
+          }
           state = mergeDefaults(parsed, repoDefaults);
           return;
         }
@@ -586,19 +593,24 @@
 
     document.getElementById('goal-title-btn').textContent = goal.title || 'ROAD TO $10,000';
 
+    const usdText = (v) => formatMoney(v, sym, 0);
+    const robuxText = (v) => formatCompact(v) + ' R$';
+
     if (unit === 'USD') {
-      document.getElementById('hero-earned-display').textContent = formatMoney(earnedUsd, sym, 0);
-      document.getElementById('hero-target-btn').textContent = formatMoney(targetUsd, sym, 0);
-      document.getElementById('hero-secondary-display').textContent = formatRobux(earnedRobux);
-      document.getElementById('hero-remaining-display').textContent = `${formatMoney(remainingUsd, sym, 0)} LEFT`;
+      motion.number($('hero-earned-display'), earnedUsd, usdText, 2200);
+      $('hero-target-btn').textContent = formatMoney(targetUsd, sym, 0);
+      $('hero-secondary-display').textContent = formatRobux(earnedRobux);
+      $('hero-remaining-display').textContent = `${formatMoney(remainingUsd, sym, 0)} LEFT`;
     } else {
-      document.getElementById('hero-earned-display').textContent = formatCompact(earnedRobux) + ' R$';
-      document.getElementById('hero-target-btn').textContent = formatCompact(targetRobux) + ' R$';
-      document.getElementById('hero-secondary-display').textContent = formatMoney(earnedUsd, sym, 0);
-      document.getElementById('hero-remaining-display').textContent = `${formatCompact(remainingRobux)} R$ LEFT`;
+      motion.number($('hero-earned-display'), earnedRobux, robuxText, 2200);
+      $('hero-target-btn').textContent = formatCompact(targetRobux) + ' R$';
+      $('hero-secondary-display').textContent = formatMoney(earnedUsd, sym, 0);
+      $('hero-remaining-display').textContent = `${formatCompact(remainingRobux)} R$ LEFT`;
     }
 
-    document.getElementById('hero-pct-display').textContent = `${pct.toFixed(1)}%`;
+    motion.number($('hero-pct-display'), pct, (v) => `${v.toFixed(1)}%`, 2200);
+    $('goal-ring-fill').style.strokeDashoffset = String(100 - progress * 100);
+    $('goal-ring-head').style.transform = `rotate(${(progress * 360).toFixed(2)}deg)`;
 
     const paceEl = document.getElementById('hero-pace-display');
     if (goal.deadline) {
@@ -632,11 +644,11 @@
     const avgLike = totalUp + totalDown > 0 ? (totalUp / (totalUp + totalDown)) * 100 : 0;
     const rpm = totalVisits > 0 ? (earnedUsd / totalVisits) * 1000 : 0;
 
-    document.getElementById('kpi-visits').textContent = formatCompact(totalVisits);
-    document.getElementById('kpi-ccu').textContent = totalCcu.toLocaleString();
-    document.getElementById('kpi-favorites').textContent = formatCompact(totalFavs);
-    document.getElementById('kpi-like-ratio').textContent = `${avgLike.toFixed(1)}%`;
-    document.getElementById('kpi-rpm').textContent = formatMoney(rpm, sym, 2);
+    motion.number($('kpi-visits'), totalVisits, formatCompact);
+    motion.number($('kpi-ccu'), totalCcu, (v) => Math.round(v).toLocaleString());
+    motion.number($('kpi-favorites'), totalFavs, formatCompact);
+    motion.number($('kpi-like-ratio'), avgLike, (v) => `${v.toFixed(1)}%`);
+    motion.number($('kpi-rpm'), rpm, (v) => formatMoney(v, sym, 2));
   }
 
   /* ------------------------------------------------------------------------
@@ -685,12 +697,13 @@
 
     if (list.length === 0) {
       grid.innerHTML = '';
+      gameCards.clear();
       empty.classList.remove('hidden');
       return;
     }
 
     empty.classList.add('hidden');
-    grid.innerHTML = list
+    const cards = list
       .map((game) => {
         const usd = getGameUsd(game);
         const sharePct = Math.min(100, (usd / targetUsd) * 100);
@@ -744,8 +757,36 @@
             </div>
           </article>
         `;
-      })
-      .join('');
+      });
+
+    motion.flip(grid, () => syncCards(grid, list, cards));
+  }
+
+  const gameCards = new Map();
+
+  function syncCards(grid, list, markup) {
+    const keep = new Set();
+    list.forEach((game, i) => {
+      keep.add(game.id);
+      let entry = gameCards.get(game.id);
+      if (!entry || entry.markup !== markup[i]) {
+        const tpl = document.createElement('template');
+        tpl.innerHTML = markup[i].trim();
+        const el = tpl.content.firstElementChild;
+        if (entry && entry.el.parentNode === grid) {
+          entry.el.replaceWith(el);
+        } else {
+          motion.reveal(el);
+        }
+        entry = { el, markup: markup[i] };
+        gameCards.set(game.id, entry);
+      }
+      if (grid.children[i] !== entry.el) grid.insertBefore(entry.el, grid.children[i] || null);
+    });
+    while (grid.children.length > list.length) grid.lastElementChild.remove();
+    gameCards.forEach((_, id) => {
+      if (!keep.has(id)) gameCards.delete(id);
+    });
   }
 
   function escapeHtml(str) {
@@ -770,16 +811,17 @@
     isDrawerEditing = startInEditMode;
 
     renderDrawerContent(game);
-    document.getElementById('drawer-backdrop').classList.remove('hidden');
-    document.getElementById('game-drawer').classList.remove('hidden');
+    motion.show($('drawer-backdrop'));
+    motion.show($('game-drawer'));
+    $('game-drawer').querySelector('.drawer-body').scrollTop = 0;
     document.body.style.overflow = 'hidden';
   }
 
   function closeGameDrawer() {
     activeGameId = null;
     isDrawerEditing = false;
-    document.getElementById('drawer-backdrop').classList.add('hidden');
-    document.getElementById('game-drawer').classList.add('hidden');
+    motion.hide($('drawer-backdrop'));
+    motion.hide($('game-drawer'));
     document.body.style.overflow = '';
   }
 
@@ -899,8 +941,8 @@
         const visLabel = formatCompact(maxVisits * f);
         return `
           <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(255,255,255,0.07)" stroke-dasharray="2 3"/>
-          <text x="${padL - 6}" y="${y + 3}" fill="#1aff95" font-family="JetBrains Mono, monospace" font-size="9" text-anchor="end">${revLabel}</text>
-          <text x="${W - padR + 6}" y="${y + 3}" fill="#ff621a" font-family="JetBrains Mono, monospace" font-size="9" text-anchor="start">${visLabel}</text>
+          <text x="${padL - 6}" y="${y + 3}" fill="#ffffff" font-family="JetBrains Mono, monospace" font-size="9" text-anchor="end">${revLabel}</text>
+          <text x="${W - padR + 6}" y="${y + 3}" fill="#8c8c8c" font-family="JetBrains Mono, monospace" font-size="9" text-anchor="start">${visLabel}</text>
         `;
       })
       .join('');
@@ -911,9 +953,9 @@
         const yr = yRev(d.revenueUsd);
         const yv = yVis(d.visits);
         return `
-          <text x="${x}" y="${H - 8}" fill="#6c757e" font-family="JetBrains Mono, monospace" font-size="9" text-anchor="middle">${escapeHtml(d.month)}</text>
-          <circle cx="${x}" cy="${yv}" r="3.2" fill="#ff621a"/>
-          <circle cx="${x}" cy="${yr}" r="3.8" fill="#1aff95"/>
+          <text x="${x}" y="${H - 8}" fill="#777777" font-family="JetBrains Mono, monospace" font-size="9" text-anchor="middle">${escapeHtml(d.month)}</text>
+          <circle cx="${x}" cy="${yv}" r="3.2" fill="#8c8c8c"/>
+          <circle cx="${x}" cy="${yr}" r="3.8" fill="#ffffff"/>
           <rect class="chart-hit" data-idx="${i}" x="${x - 22}" y="${padT}" width="44" height="${plotH}" fill="transparent" style="cursor: crosshair"/>
         `;
       })
@@ -923,14 +965,16 @@
       <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Monthly revenue and visits chart">
         <defs>
           <linearGradient id="emeraldArea" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#1aff95" stop-opacity="0.22"/>
-            <stop offset="100%" stop-color="#1aff95" stop-opacity="0.0"/>
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="#ffffff" stop-opacity="0.0"/>
           </linearGradient>
         </defs>
         ${gridLines}
+        <g class="chart-series">
         ${areaPath ? `<path d="${areaPath}" fill="url(#emeraldArea)"/>` : ''}
-        ${history.length > 1 ? `<polyline points="${visPoints}" fill="none" stroke="#ff621a" stroke-width="1.8" stroke-dasharray="4 3"/>` : ''}
-        ${history.length > 1 ? `<polyline points="${revPoints}" fill="none" stroke="#1aff95" stroke-width="2.2"/>` : ''}
+        ${history.length > 1 ? `<polyline points="${visPoints}" fill="none" stroke="#8c8c8c" stroke-width="1.8" stroke-dasharray="4 3"/>` : ''}
+        ${history.length > 1 ? `<polyline points="${revPoints}" fill="none" stroke="#ffffff" stroke-width="2.2"/>` : ''}
+        </g>
         ${dotsAndLabels}
       </svg>
     `;
@@ -944,7 +988,7 @@
         tooltip.innerHTML = `
           <span>MONTH: <strong>${escapeHtml(pt.month)}</strong></span>
           <span class="mono-emerald">REV: ${formatMoney(pt.revenueUsd, sym, 0)}</span>
-          <span style="color:#ff621a">VISITS: ${Number(pt.visits || 0).toLocaleString()}</span>
+          <span style="color:#8c8c8c">VISITS: ${Number(pt.visits || 0).toLocaleString()}</span>
         `;
       });
     });
@@ -1032,15 +1076,15 @@
      Modals: Goal Editor, Add Game, Settings & Backup
      ------------------------------------------------------------------------ */
   function openModal(id) {
-    document.getElementById('drawer-backdrop').classList.remove('hidden');
-    document.getElementById(id).classList.remove('hidden');
+    motion.show($('drawer-backdrop'));
+    motion.show($(id));
     document.body.style.overflow = 'hidden';
   }
 
   function closeAllModals() {
-    document.querySelectorAll('.modal-dialog').forEach((m) => m.classList.add('hidden'));
+    document.querySelectorAll('.modal-dialog').forEach((m) => motion.hide(m));
     if (!activeGameId) {
-      document.getElementById('drawer-backdrop').classList.add('hidden');
+      motion.hide($('drawer-backdrop'));
       document.body.style.overflow = '';
     }
   }
@@ -1480,6 +1524,8 @@
     await loadInitialState();
     bindUIEvents();
     applyShaderModeUI(state.config.shaderMode);
+    motion.init();
+    motion.tilt($('games-grid'), '.game-card');
     renderAll();
 
     if (state.config.proxyBaseUrl) {
